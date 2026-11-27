@@ -1,0 +1,117 @@
+# Build/test on every push to main and on manual dispatch.
+# Deploy runs only after green checks and only when VPS_* secrets are present.
+#
+# Secrets and VPS activation wait for explicit user permission. Shipping this
+# workflow does NOT mean CI is live on the VPS until secrets are configured and
+# a successful deploy has been verified. See docs/deployment.md.
+
+name: Deploy VPS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ges2-vps-deploy
+  cancel-in-progress: false
+
+jobs:
+  backend-test:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Run Maven tests
+        run: ./mvnw -B test
+
+  frontend-build:
+    name: Frontend test and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build
+
+  deploy:
+    name: Deploy to VPS
+    needs: [backend-test, frontend-build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Detect VPS secrets
+        id: gate
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          if [ -z "${VPS_HOST}" ] || [ -z "${VPS_USER}" ] || [ -z "${VPS_SSH_KEY}" ] || [ -z "${VPS_KNOWN_HOSTS}" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "VPS secrets not configured — skipping deploy. Packaging only; VPS is not claimed live."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Prepare SSH (StrictHostKeyChecking=yes)
+        if: steps.gate.outputs.configured == 'true'
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+      - name: Pull and rebuild on VPS
+        if: steps.gate.outputs.configured == 'true'
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+        run: |
+          set -euo pipefail
+          PORT="${VPS_PORT:-22}"
+          ssh -i ~/.ssh/deploy_key \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            -p "$PORT" \
+            "${VPS_USER}@${VPS_HOST}" \
+            'bash -s' <<'REMOTE'
+          set -euo pipefail
+          cd /opt/ges2
+          git fetch origin main
+          git checkout main
+          git pull --ff-only origin main
+          # Rebuild containers. NEVER: docker compose down -v, volume rm, or
+          # GES2_DEMO_FORCE_RESEED=true — redeploy must not wipe or force-reseed DB.
+          docker compose -f docker-compose.vps.yml --env-file .env.vps up -d --build --remove-orphans
+          docker compose -f docker-compose.vps.yml --env-file .env.vps ps
+          curl -fsS "http://127.0.0.1:8090/api/health"
+          REMOTE
