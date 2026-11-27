@@ -1,0 +1,12 @@
+databaseChangeLog:
+  - changeSet:
+      id: 004-schema-stage
+      author: stage6
+      changes:
+        - update:
+            tableName: app_meta
+            columns:
+              - column:
+                  name: meta_value
+                  value: "6"
+            where: meta_key = 'schema_stage'

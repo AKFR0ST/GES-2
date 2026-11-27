@@ -14,16 +14,21 @@ import { VisitorHomePage } from './pages/visitor/VisitorHomePage'
 export default function App() {
   const location = useLocation()
   const canvasMode = location.pathname === '/canvas'
+  const dashboardMode = location.pathname === '/dashboard'
 
   return (
-    <div className={canvasMode ? 'shell canvas-mode' : 'shell'}>
+    <div
+      className={
+        canvasMode ? 'shell canvas-mode' : dashboardMode ? 'shell dashboard-shell' : 'shell'
+      }
+    >
       {canvasMode ? null : (
         <header className="site-header">
           <p className="brand">GES-2</p>
           <VisitorNav />
         </header>
       )}
-      <main className="site-main">
+      <main className={dashboardMode ? 'site-main dashboard-main' : 'site-main'}>
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/app" element={<AppLayout />}>

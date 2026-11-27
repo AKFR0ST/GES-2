@@ -11,6 +11,7 @@ public class Ges2Properties {
   private final Canvas canvas = new Canvas();
   private final Geofence geofence = new Geofence();
   private final ImportConfig importConfig = new ImportConfig();
+  private final Analytics analytics = new Analytics();
 
   public Admin getAdmin() {
     return admin;
@@ -34,6 +35,10 @@ public class Ges2Properties {
 
   public ImportConfig getImportConfig() {
     return importConfig;
+  }
+
+  public Analytics getAnalytics() {
+    return analytics;
   }
 
   public static class Admin {
@@ -266,6 +271,48 @@ public class Ges2Properties {
 
     public void setPollIntervalMs(long pollIntervalMs) {
       this.pollIntervalMs = pollIntervalMs;
+    }
+  }
+
+  /**
+   * Marketer analytics hub. Goals vocabulary is temporary demo until case-owner data; average visit
+   * frequency stays null unless a justified research value is provided.
+   */
+  public static class Analytics {
+    /**
+     * Justified average visit frequency for a comparable period. Null → unique physical visitors
+     * unavailable («Недостаточно данных»). Do not invent from cookies.
+     */
+    private Double avgVisitFrequency = null;
+
+    /** Minimum observed visits with both start and end before publishing dwell. */
+    private int dwellMinSample = 5;
+
+    /** Label that LEISURE/ART/… mapping is temporary demo vocabulary. */
+    private boolean demoGoals = true;
+
+    public Double getAvgVisitFrequency() {
+      return avgVisitFrequency;
+    }
+
+    public void setAvgVisitFrequency(Double avgVisitFrequency) {
+      this.avgVisitFrequency = avgVisitFrequency;
+    }
+
+    public int getDwellMinSample() {
+      return dwellMinSample;
+    }
+
+    public void setDwellMinSample(int dwellMinSample) {
+      this.dwellMinSample = dwellMinSample;
+    }
+
+    public boolean isDemoGoals() {
+      return demoGoals;
+    }
+
+    public void setDemoGoals(boolean demoGoals) {
+      this.demoGoals = demoGoals;
     }
   }
 }

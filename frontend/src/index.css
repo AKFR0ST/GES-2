@@ -391,3 +391,109 @@ code {
     font-size: 0.85rem;
   }
 }
+
+/* Dashboard: wider marketer hub (still monochrome, text-first). */
+.dashboard-main {
+  max-width: 920px;
+}
+
+.dashboard-page .dash-header {
+  margin-bottom: 0.75rem;
+}
+
+.dash-period {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: end;
+  margin: 0.75rem 0 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid #000;
+}
+
+.dash-period label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.9rem;
+}
+
+.dash-period input[type='date'] {
+  border: 1px solid #000;
+  padding: 0.45rem 0.55rem;
+  font: inherit;
+  background: #fff;
+  color: #000;
+  min-height: 40px;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+
+.kpi-item {
+  border: 1px solid #000;
+  padding: 0.65rem 0.7rem;
+  background: #fff;
+}
+
+.kpi-label {
+  margin: 0;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.kpi-value {
+  margin: 0.35rem 0 0.15rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  word-break: break-word;
+}
+
+.kpi-hint {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #444;
+}
+
+.dash-chart {
+  width: 100%;
+  height: auto;
+  border: 1px solid #000;
+  background: #fafafa;
+  margin: 0.5rem 0;
+}
+
+.seg-list {
+  margin: 0.5rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.seg-list li {
+  margin-bottom: 0.75rem;
+}
+
+.insight-block {
+  margin: 0.75rem 0;
+  padding: 0.65rem 0;
+  border-top: 1px solid #ccc;
+}
+
+.insight-block:first-of-type {
+  border-top: 0;
+}
+
+.small {
+  font-size: 0.85rem;
+}
+
+.flash {
+  margin: 0.5rem 0;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid #000;
+  background: #f3f3f3;
+}

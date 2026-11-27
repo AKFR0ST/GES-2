@@ -29,34 +29,74 @@ public class ResearchCalibrationService {
     this.properties = properties;
   }
 
-  public Optional<Map<String, Object>> load() {
+  public Optional<ResearchCalibration> loadTyped() {
     Path path = Path.of(properties.getImportConfig().getResearchConfigPath());
     if (!Files.isRegularFile(path)) {
       return Optional.empty();
     }
     try {
       JsonNode root = objectMapper.readTree(Files.readString(path));
-      Map<String, Object> map = new LinkedHashMap<>();
-      map.put("source", text(root, "source"));
-      map.put("period", text(root, "period"));
-      map.put("label", text(root, "label"));
-      map.put("emulator", root.path("emulator").asBoolean(true));
+      Map<String, Object> params = new LinkedHashMap<>();
       if (root.has("params") && root.get("params").isObject()) {
-        map.put("params", objectMapper.convertValue(root.get("params"), Map.class));
-      } else {
-        map.put("params", Map.of());
+        params = objectMapper.convertValue(root.get("params"), Map.class);
       }
-      // Explicit: research config is aggregate calibration only.
-      map.put("personalEvents", false);
-      return Optional.of(map);
+      boolean emulator = root.path("emulator").asBoolean(true);
+      return Optional.of(
+          new ResearchCalibration(
+              text(root, "source"),
+              text(root, "period"),
+              text(root, "label"),
+              emulator,
+              doubleParam(params, "missedEntryShareP"),
+              doubleParam(params, "missedEntrySharePMin"),
+              doubleParam(params, "missedEntrySharePMax"),
+              stringParam(params, "errorNature"),
+              doubleParam(params, "avgVisitFrequency"),
+              Map.copyOf(params)));
     } catch (IOException ex) {
       log.warn("Failed to read research calibration at {} (emulator path)", path);
       return Optional.empty();
     }
   }
 
+  /** Legacy map shape for {@code GET /api/import/research-calibration}. */
+  public Optional<Map<String, Object>> load() {
+    return loadTyped()
+        .map(
+            cal -> {
+              Map<String, Object> map = new LinkedHashMap<>();
+              map.put("source", cal.source());
+              map.put("period", cal.period());
+              map.put("label", cal.label());
+              map.put("emulator", cal.emulator());
+              map.put("params", cal.params());
+              map.put("personalEvents", false);
+              return map;
+            });
+  }
+
   private static String text(JsonNode root, String field) {
     JsonNode node = root.get(field);
     return node == null || node.isNull() ? null : node.asText();
+  }
+
+  private static Double doubleParam(Map<String, Object> params, String key) {
+    Object value = params.get(key);
+    if (value == null) {
+      return null;
+    }
+    if (value instanceof Number number) {
+      return number.doubleValue();
+    }
+    try {
+      return Double.parseDouble(value.toString());
+    } catch (NumberFormatException ex) {
+      return null;
+    }
+  }
+
+  private static String stringParam(Map<String, Object> params, String key) {
+    Object value = params.get(key);
+    return value == null ? null : value.toString();
   }
 }

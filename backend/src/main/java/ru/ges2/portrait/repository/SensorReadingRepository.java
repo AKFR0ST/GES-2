@@ -21,5 +21,20 @@ public interface SensorReadingRepository extends JpaRepository<SensorReading, UU
   long sumEntrancesOverlappingDay(
       @Param("dayStart") Instant dayStart, @Param("dayEnd") Instant dayEnd);
 
+  @Query(
+      """
+      select s from SensorReading s
+      where s.intervalStart < :periodEnd and s.intervalEnd > :periodStart
+      order by s.source asc, s.intervalStart asc
+      """)
+  List<SensorReading> findOverlappingPeriod(
+      @Param("periodStart") Instant periodStart, @Param("periodEnd") Instant periodEnd);
+
   List<SensorReading> findBySourceOrderByIntervalStartAsc(String source);
+
+  @Query("select max(s.intervalEnd) from SensorReading s")
+  Instant findLatestIntervalEnd();
+
+  @Query("select distinct s.source from SensorReading s order by s.source asc")
+  List<String> findDistinctSources();
 }
