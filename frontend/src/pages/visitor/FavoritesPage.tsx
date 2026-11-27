@@ -11,10 +11,10 @@ export function FavoritesPage() {
       <h1>Избранное</h1>
       {!visitor?.activated ? (
         <p>
-          Активируйте портрет на <Link to="/app">главной</Link>, чтобы сохранять избранное.
+          Создайте портрет на <Link to="/app">главной</Link>, чтобы сохранять избранное.
         </p>
       ) : !canRecord ? (
-        <p>Включите PERSONALIZATION, чтобы снова сохранять избранное.</p>
+        <p>Включите персонализацию, чтобы снова сохранять избранное.</p>
       ) : favoriteEvents.length === 0 ? (
         <p>
           Пока пусто. Добавьте события в <Link to="/app/events">афише</Link>.

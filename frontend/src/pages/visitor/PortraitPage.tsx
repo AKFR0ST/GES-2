@@ -1,11 +1,11 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { features } from '../../features'
 import { Portrait } from '../../portrait/Portrait'
 import { generatePortrait } from '../../portrait/portraitGenerator'
 import { PosterShareButton } from '../../poster/PosterShareButton'
 import { moscowTodayIso } from '../../poster/posterMeta'
-import { CATEGORY_LABELS } from '../../visitor/labels'
+import { CATEGORY_LABELS, consentLabel } from '../../visitor/labels'
 import { useVisitor } from '../../visitor/VisitorContext'
 
 export function PortraitPage() {
@@ -17,17 +17,22 @@ export function PortraitPage() {
     activate,
     saveAction,
     canRecord,
+    updateContact,
   } = useVisitor()
 
   const posterScene = useMemo(() => generatePortrait(portraitInput), [portraitInput])
   const posterDate = moscowTodayIso()
 
+  const [email, setEmail] = useState(visitor?.email ?? '')
+  const [marketing, setMarketing] = useState(Boolean(visitor?.consents.MARKETING))
+
+  const emailValue = visitor?.email && email === '' ? visitor.email : email
+
   return (
     <section className="page">
       <h1>Портрет</h1>
       <p className="lead">
-        Временная чёрно-белая композиция из SVG. Правила в{' '}
-        <code>portraitRules.ts</code> можно заменить без изменения API.
+        Временная чёрно-белая композиция из SVG. Правила можно заменить без изменения API.
       </p>
 
       <Portrait
@@ -52,15 +57,75 @@ export function PortraitPage() {
 
       {!visitor?.activated ? (
         <div className="panel">
-          <p>Сохраните портрет, чтобы действия начали влиять на композицию на сервере.</p>
+          <p>Создайте портрет, чтобы действия начали влиять на композицию на сервере.</p>
           <button
             type="button"
             className="btn btn-large"
             disabled={saving}
             onClick={() => void activate()}
           >
-            Сохранить мой портрет
+            Создать мой портрет
           </button>
+        </div>
+      ) : null}
+
+      {visitor?.activated ? (
+        <div className="panel">
+          <h2>Не пропустите интересное</h2>
+          <p className="muted">
+            Демо-форма: письма не отправляются. Для тестов удобны адреса вида{' '}
+            <code>name@example.invalid</code>. Email не показывается на публичном холсте.
+          </p>
+          <form
+            className="contact-form"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void updateContact({
+                email: emailValue.trim(),
+                marketingConsent: marketing,
+              })
+            }}
+          >
+            <label>
+              Email
+              <input
+                type="email"
+                name="email"
+                autoComplete="email"
+                value={emailValue}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.invalid"
+                required
+              />
+            </label>
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={marketing}
+                onChange={(e) => setMarketing(e.target.checked)}
+              />
+              {consentLabel('MARKETING')} (по умолчанию выкл.)
+            </label>
+            <div className="actions">
+              <button type="submit" className="btn" disabled={saving}>
+                Подписаться
+              </button>
+              {visitor.email ? (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={saving}
+                  onClick={() => {
+                    setEmail('')
+                    setMarketing(false)
+                    void updateContact({ clearContact: true })
+                  }}
+                >
+                  Удалить контакт
+                </button>
+              ) : null}
+            </div>
+          </form>
         </div>
       ) : null}
 
@@ -68,8 +133,8 @@ export function PortraitPage() {
         <div className="panel">
           <h2>Статистика</h2>
           <p>
-            seed={stats.seed} · interactions={stats.interactions} · visits={stats.visits}{' '}
-            (наблюдаемые визиты профиля; не сумма со счётчиками)
+            Действий: {stats.interactions} · наблюдаемых визитов: {stats.visits} (не сумма со
+            счётчиками)
           </p>
           <ul className="simple-list">
             {Object.entries(stats.countsByCategory).map(([category, count]) => (
@@ -109,8 +174,8 @@ export function PortraitPage() {
         </div>
       ) : (
         <p className="muted">
-          Без активации и PERSONALIZATION персональная аналитика не ведётся — портрет остаётся
-          локальным базовым.
+          Без портрета и согласия на персонализацию персональная аналитика не ведётся — портрет
+          остаётся локальным базовым.
         </p>
       )}
     </section>

@@ -10,13 +10,17 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import ru.ges2.portrait.dto.ActivateVisitorRequest;
+import ru.ges2.portrait.dto.UpdateContactRequest;
+import ru.ges2.portrait.dto.VisitorRecommendationsResponse;
 import ru.ges2.portrait.dto.VisitorResponse;
 import ru.ges2.portrait.dto.VisitorStatsResponse;
 import ru.ges2.portrait.security.VisitorCookieService;
+import ru.ges2.portrait.service.VisitorRecommendationService;
 import ru.ges2.portrait.service.VisitorService;
 import ru.ges2.portrait.service.VisitorStatsService;
 
@@ -26,14 +30,17 @@ public class VisitorController {
 
   private final VisitorService visitorService;
   private final VisitorStatsService visitorStatsService;
+  private final VisitorRecommendationService visitorRecommendationService;
   private final VisitorCookieService visitorCookieService;
 
   public VisitorController(
       VisitorService visitorService,
       VisitorStatsService visitorStatsService,
+      VisitorRecommendationService visitorRecommendationService,
       VisitorCookieService visitorCookieService) {
     this.visitorService = visitorService;
     this.visitorStatsService = visitorStatsService;
+    this.visitorRecommendationService = visitorRecommendationService;
     this.visitorCookieService = visitorCookieService;
   }
 
@@ -63,8 +70,22 @@ public class VisitorController {
     return ResponseEntity.status(HttpStatus.CREATED).body(created);
   }
 
+  @PutMapping(
+      value = "/contact",
+      consumes = MediaType.APPLICATION_JSON_VALUE,
+      produces = MediaType.APPLICATION_JSON_VALUE)
+  public VisitorResponse updateContact(
+      @Valid @RequestBody UpdateContactRequest body, HttpServletRequest request) {
+    return visitorService.updateContact(visitorCookieService.readVisitorId(request), body);
+  }
+
   @GetMapping(value = "/stats", produces = MediaType.APPLICATION_JSON_VALUE)
   public VisitorStatsResponse stats(HttpServletRequest request) {
     return visitorStatsService.stats(visitorCookieService.readVisitorId(request));
+  }
+
+  @GetMapping(value = "/recommendations", produces = MediaType.APPLICATION_JSON_VALUE)
+  public VisitorRecommendationsResponse recommendations(HttpServletRequest request) {
+    return visitorRecommendationService.recommend(visitorCookieService.readVisitorId(request));
   }
 }
