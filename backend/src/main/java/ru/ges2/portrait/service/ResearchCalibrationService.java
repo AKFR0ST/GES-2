@@ -41,6 +41,13 @@ public class ResearchCalibrationService {
         params = objectMapper.convertValue(root.get("params"), Map.class);
       }
       boolean emulator = root.path("emulator").asBoolean(true);
+      // Map.copyOf rejects null values; demo JSON may include explicit nulls (e.g. avgVisitFrequency).
+      Map<String, Object> nonNullParams = new LinkedHashMap<>();
+      for (Map.Entry<String, Object> entry : params.entrySet()) {
+        if (entry.getKey() != null && entry.getValue() != null) {
+          nonNullParams.put(entry.getKey(), entry.getValue());
+        }
+      }
       return Optional.of(
           new ResearchCalibration(
               text(root, "source"),
@@ -52,7 +59,7 @@ public class ResearchCalibrationService {
               doubleParam(params, "missedEntrySharePMax"),
               stringParam(params, "errorNature"),
               doubleParam(params, "avgVisitFrequency"),
-              Map.copyOf(params)));
+              Map.copyOf(nonNullParams)));
     } catch (IOException ex) {
       log.warn("Failed to read research calibration at {} (emulator path)", path);
       return Optional.empty();
