@@ -1,0 +1,100 @@
+package ru.ges2.portrait.service.analytics;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import ru.ges2.portrait.dto.analytics.AiInsightsResponse;
+import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse;
+import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.CounterMetrics;
+import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.DataQuality;
+import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.DigitalCoverage;
+import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.DigitalVisitMetrics;
+import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.DwellMetrics;
+import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.GoalMetrics;
+import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.InsightTemplate;
+import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.InterestMetrics;
+import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.UniquePhysicalVisitors;
+
+@ExtendWith(MockitoExtension.class)
+class AiInsightsServiceTest {
+
+  @Mock private AnalyticsMetricsService analyticsMetricsService;
+  @Mock private GigaChatClient gigaChatClient;
+
+  @Test
+  void withoutCredentialsReturnsTemplates() {
+    when(analyticsMetricsService.build(any(), any(), eq(false))).thenReturn(sampleMetrics());
+    when(gigaChatClient.isConfigured()).thenReturn(false);
+
+    AiInsightsService service = new AiInsightsService(analyticsMetricsService, gigaChatClient);
+    AiInsightsResponse response = service.insights("2026-11-01", "2026-11-27");
+
+    assertThat(response.source()).isEqualTo("TEMPLATE");
+    assertThat(response.gigachatConfigured()).isFalse();
+    assertThat(response.observations()).isNotEmpty();
+    assertThat(response.error()).isNull();
+  }
+
+  @Test
+  void modelFailureFallsBackToTemplates() throws Exception {
+    when(analyticsMetricsService.build(any(), any(), eq(false))).thenReturn(sampleMetrics());
+    when(gigaChatClient.isConfigured()).thenReturn(true);
+    when(gigaChatClient.complete(anyString(), anyString()))
+        .thenThrow(new IllegalStateException("timeout"));
+
+    AiInsightsService service = new AiInsightsService(analyticsMetricsService, gigaChatClient);
+    AiInsightsResponse response = service.insights("2026-11-01", "2026-11-27");
+
+    assertThat(response.source()).isEqualTo("TEMPLATE");
+    assertThat(response.gigachatConfigured()).isTrue();
+    assertThat(response.error()).contains("timeout");
+  }
+
+  @Test
+  void safePayloadOmitsContacts() {
+    AiInsightsService service = new AiInsightsService(analyticsMetricsService, gigaChatClient);
+    Map<String, Object> payload = service.safeAggregatePayload(sampleMetrics());
+    assertThat(AiInsightsService.payloadLooksSafe(payload)).isTrue();
+    assertThat(payload.toString().toLowerCase()).doesNotContain("visitor@");
+  }
+
+  private static AnalyticsMetricsResponse sampleMetrics() {
+    return new AnalyticsMetricsResponse(
+        "2026-11-01",
+        "2026-11-27",
+        "Europe/Moscow",
+        new CounterMetrics(10L, null, null, null, null, false, false, "raw only", false),
+        new DigitalVisitMetrics(3, 2, 0.0, Map.of("SELF_REPORTED", 3L), "note"),
+        new UniquePhysicalVisitors(null, null, "UNAVAILABLE", "no frequency"),
+        new DigitalCoverage(null, "UNAVAILABLE", false, "no denom"),
+        new GoalMetrics(Map.of("UNKNOWN", 3L), 0, 3, null, true, "demo"),
+        List.of(),
+        new InterestMetrics(1, 0, 0, "interest"),
+        new DwellMetrics(null, 0, "UNAVAILABLE", "small sample"),
+        List.of(),
+        List.of(),
+        new DataQuality(
+            List.of("digital"),
+            null,
+            null,
+            0,
+            27,
+            0,
+            3,
+            List.of("demo goals"),
+            List.of("Do not sum metrics")),
+        List.of(
+            new InsightTemplate("t1", "Title", "Body with 3 visits", "limit"),
+            new InsightTemplate("t2", "Goals", "UNKNOWN high", "limit")),
+        List.of());
+  }
+}

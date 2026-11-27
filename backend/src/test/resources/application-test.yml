@@ -37,3 +37,7 @@ ges2:
   analytics:
     dwell-min-sample: 5
     demo-goals: true
+  giga-chat:
+    enabled: false
+    authorization-key: ""
+    timeout-ms: 2000

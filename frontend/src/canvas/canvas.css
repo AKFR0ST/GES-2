@@ -100,11 +100,32 @@
   padding: 0;
 }
 
+.canvas-date-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0;
+  font-size: 0.9rem;
+}
+
+.canvas-date-input {
+  font: inherit;
+  padding: 0.3rem 0.45rem;
+  border: 1px solid #000;
+  background: #fff;
+  color: #000;
+}
+
 .canvas-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
   align-items: center;
+}
+
+.canvas-actions .poster-share-status {
+  color: #333;
 }
 
 .canvas-btn {

@@ -58,6 +58,22 @@ class AnalyticsIntegrationTest {
     mockMvc.perform(get("/api/analytics/segments")).andExpect(status().isUnauthorized());
     mockMvc.perform(get("/api/recommendations")).andExpect(status().isUnauthorized());
     mockMvc.perform(get("/api/crm/export")).andExpect(status().isUnauthorized());
+    mockMvc.perform(post("/api/analytics/insights")).andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void insightsWithoutGigachatKeyReturnsTemplates() throws Exception {
+    LocalDate today = LocalDate.now(clock.withZone(MOSCOW));
+    mockMvc
+        .perform(
+            post("/api/analytics/insights")
+                .with(httpBasic("marketer", "test-admin-password"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"from\":\"" + today + "\",\"to\":\"" + today + "\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.source").value("TEMPLATE"))
+        .andExpect(jsonPath("$.gigachatConfigured").value(false))
+        .andExpect(jsonPath("$.observations").isArray());
   }
 
   @Test

@@ -1,21 +1,40 @@
-# Progress — Stage 6
+# Progress — Stage 7
 
 ## Done
 
-- Marketer analytics hub: `GET /api/analytics?from=&to=` (Europe/Moscow bounds) with SQL-backed KPIs + segments in one response; `GET /api/analytics/segments`; `GET /api/recommendations` (top-3); `GET /api/crm/export` (CSV)
-- Honest metrics: raw counter entrances; undercount-only `corrected=raw/(1-p)` with DEMO marking / sensitivity range (not CI); observed digital visits + evidence; unique profiles; repeat-profile share; unique physical visitors only with justified frequency else «Недостаточно данных»; coverage null when no denominator; goals with UNKNOWN; tickets vs VALIDATED per event; QR/views as interest; dwell when sample enough
-- Segments ART/LEISURE/WORK/SOCIAL/EVENT/OTHER/UNKNOWN by unique profiles; CRM-reachable separate; overlap note; JTBD ≠ game archetypes
-- Recommendations: current events ranked by tag/goal/route weight sum; stable ties; sparse → general picks with reason
-- CRM: voluntary email + active MARKETING; formula-safe CSV; withdraw excludes next export; no mail sends
-- `/dashboard` one page: period, KPIs, dynamics, goals, segments, popular events, quality, insights, CSV — monochrome + hatching
-- Liquibase `004-analytics-hub` (schema_stage=6); public `/api/canvas` unchanged / separate
-- Tests for correction math, CRM escaping, VisitGoal UNKNOWN, analytics integration acceptance
+### A — Poster & sharing (shipped)
+- Personal (`/app/portrait`) and collective (`/canvas`) PNG export via SVG → `XMLSerializer` → Canvas `toBlob`
+- Caption: date (Europe/Moscow calendar) + «GES-2 — Живой портрет»; no contacts, visitor IDs, emails, or seeds on the poster
+- Day poster on `/canvas` uses selected-day aggregates (`type=date` + poll `/api/canvas?date=`)
+- Web Share API with PNG file when available; otherwise download; mobile limits documented in README
+- Disable independently: `VITE_FEATURE_POSTER=false`
+
+### B — PWA (shipped, minimal)
+- `manifest.webmanifest`, monochrome icons, optional service worker (`public/sw.js`)
+- Caches static assets only; **never** caches `/api/**`; does not offline-cache dashboard / personal server-data routes
+- Install optional; no full offline, push, or background GPS
+- `vite-plugin-pwa` skipped: peer range does not include Vite 8 — minimal SW instead
+- Disable independently: `VITE_FEATURE_PWA=false`
+
+### C — GigaChat (shipped, optional)
+- Server client via env (`GES2_GIGACHAT_*`); `POST /api/analytics/insights` (marketer Basic only)
+- Sends computed aggregates / sample sizes / quality / limits only — never email, IDs, raw events
+- LLM writes 2–3 observations/hypotheses; does not invent facts; timeout/errors → template fallback
+- TLS verification stays on (JVM default trust store)
+- Without API key / `GES2_GIGACHAT_ENABLED=false` the app works with templates
+
+### D — Achievements
+- **Skipped** (not case-owner approved)
+
+## Not changed
+- Data model / Liquibase (no new entities)
+- Core visitor → activity → canvas / analytics scenario
 
 ## Changed files (high level)
 
-- Backend: analytics services/DTOs/controllers, CRM + recommendations, repos queries, Ges2Properties.analytics, ResearchCalibration typed load, Liquibase 004, tests
-- Frontend: DashboardPage hub, charts, API client, CSS
-- `demo-data/research/calibration.json` demo undercount params; `README.md`, `docs/progress.md`, `.env.example`
+- Frontend: `src/poster/*`, `features.ts`, Portrait/Canvas pages, PWA (`public/sw.js`, manifest, icons), dashboard AI button, `nginx.conf`, `index.html`
+- Backend: `Ges2Properties.GigaChat`, `GigaChatClient`, `AiInsightsService`, `POST /api/analytics/insights`, tests
+- `README.md`, `docs/progress.md`, `.env.example`, `docker-compose.yml`
 
 ## Run / check commands
 
@@ -27,20 +46,21 @@ cp .env.example .env && docker compose up --build   # needs Docker daemon
 
 ## Checks
 
-- `./mvnw test` — **passed** (48 tests: correction math, CRM escape, VisitGoal, analytics integration, prior stages)
-- `npm test` — **passed** (11 tests)
+- `./mvnw test` — **passed** (incl. AiInsightsService + insights integration auth/template)
+- `npm test` — **passed** (13 tests: prior + poster meta)
 - `npm run build` — **passed**
 - `docker compose up --build` — **not verified here**: Docker CLI unavailable in this agent VM
+- Live GigaChat call — **not verified**: no auth key in environment (template path covered by tests)
+- Mobile Web Share / PNG export on real iOS Safari — **not verified on device**; see README limits
 
 ## Limits
 
-- Goal vocabulary ART/LEISURE/… is temporary DEMO until case-owner data
-- Counter correction from emulator calibration is marked DEMO
-- Unique physical visitors stay unavailable without justified avg visit frequency
-- No real mail sends; CSV is export-only
-- Public canvas still has no visitor-level data
+- Poster is current frame only — no archive, server render, or public profile link
+- PWA is install-optional; HTTPS required for install prompts outside localhost; iOS Add to Home Screen quirks remain
+- GigaChat may need Russian CA trust in some JVMs — keep TLS on; failures fall back to templates
+- Achievements (D) not implemented
 
 ## Open questions
 
-- Case-owner goal vocabulary and justified visit-frequency research values
-- Whether marketers want a dedicated dump of counter vs digital daily series beyond the hub JSON
+- Whether case-owner later wants achievements (D) and which unlock rules
+- Production GigaChat scope (`PERS` vs `B2B`/`CORP`) and model name for the contest deploy

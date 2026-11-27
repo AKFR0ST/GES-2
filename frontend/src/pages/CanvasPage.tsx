@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getCanvasAggregate, type CanvasAggregate } from '../api/client'
 import { CollectiveCanvas } from '../canvas/CollectiveCanvas'
-import type { CanvasInput } from '../canvas/canvasGenerator'
+import { generateCanvas, type CanvasInput } from '../canvas/canvasGenerator'
+import { features } from '../features'
+import { PosterShareButton } from '../poster/PosterShareButton'
+import { formatPosterDateRu, moscowTodayIso } from '../poster/posterMeta'
 import '../canvas/canvas.css'
 
 const POLL_MS = 2500
@@ -18,18 +21,8 @@ function toInput(data: CanvasAggregate): CanvasInput {
   }
 }
 
-function formatDateRu(isoDate: string): string {
-  const [y, m, d] = isoDate.split('-').map(Number)
-  if (!y || !m || !d) return isoDate
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('ru-RU', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  })
-}
-
 export function CanvasPage() {
+  const [selectedDate, setSelectedDate] = useState(() => moscowTodayIso())
   const [frame, setFrame] = useState<CanvasAggregate | null>(null)
   const [status, setStatus] = useState<'loading' | 'live' | 'error'>('loading')
   const [statusText, setStatusText] = useState('Загрузка холста…')
@@ -41,7 +34,7 @@ export function CanvasPage() {
     if (inFlightRef.current) return
     inFlightRef.current = true
     try {
-      const data = await getCanvasAggregate()
+      const data = await getCanvasAggregate(selectedDate)
       if (revisionRef.current === data.revision) {
         setStatus('live')
         setStatusText('Актуально')
@@ -61,7 +54,7 @@ export function CanvasPage() {
     } finally {
       inFlightRef.current = false
     }
-  }, [])
+  }, [selectedDate])
 
   useEffect(() => {
     document.documentElement.classList.add('canvas-route')
@@ -69,6 +62,9 @@ export function CanvasPage() {
   }, [])
 
   useEffect(() => {
+    revisionRef.current = null
+    setStatus('loading')
+    setStatusText('Загрузка холста…')
     void poll()
     const timer = window.setInterval(() => {
       void poll()
@@ -91,6 +87,11 @@ export function CanvasPage() {
   }
 
   const artificial = frame?.dataMode === 'ARTIFICIAL'
+  const posterScene = useMemo(
+    () => (frame ? generateCanvas(toInput(frame)) : null),
+    [frame],
+  )
+  const posterDate = frame?.date ?? selectedDate
 
   return (
     <section className="canvas-page" ref={pageRef}>
@@ -101,9 +102,19 @@ export function CanvasPage() {
             Коллективная композиция из добровольных цифровых действий. Это не
             подсчёт физических визитов.
           </p>
+          <label className="canvas-date-label">
+            День (Москва)
+            <input
+              type="date"
+              className="canvas-date-input"
+              value={selectedDate}
+              max={moscowTodayIso()}
+              onChange={(e) => setSelectedDate(e.target.value)}
+            />
+          </label>
           {frame ? (
             <ul className="canvas-meta">
-              <li>Дата (Москва): {formatDateRu(frame.date)}</li>
+              <li>Дата (Москва): {formatPosterDateRu(frame.date)}</li>
               <li>Наблюдаемые действия: {frame.interactions}</li>
               <li>Наблюдаемые профили: {frame.observedProfiles}</li>
               {frame.estimatedTotalVisits != null ? (
@@ -132,6 +143,15 @@ export function CanvasPage() {
           <button type="button" className="canvas-btn" onClick={() => void toggleFullscreen()}>
             На весь экран
           </button>
+          {features.poster ? (
+            <PosterShareButton
+              scene={posterScene}
+              kind="collective"
+              isoDate={posterDate}
+              className="canvas-btn canvas-btn-secondary"
+              label="Постер дня PNG"
+            />
+          ) : null}
           <Link to="/app" className="canvas-btn canvas-btn-secondary">
             В приложение
           </Link>

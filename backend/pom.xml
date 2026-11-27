@@ -15,7 +15,7 @@
   <artifactId>portrait</artifactId>
   <version>0.1.0-SNAPSHOT</version>
   <name>ges2-portrait</name>
-  <description>GES-2 Living Portrait — Stage 6 analytics hub</description>
+  <description>GES-2 Living Portrait — Stage 7 optional extras</description>
 
   <properties>
     <java.version>21</java.version>
