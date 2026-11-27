@@ -68,6 +68,12 @@ ges2:
     default-sensor-source: demo-counter
     default-ticket-source: demo-tickets
     poll-interval-ms: ${GES2_IMPORT_POLL_MS:30000}
+  analytics:
+    # avg-visit-frequency left unset (null) until a justified comparable-period value exists.
+    # Override via ges2.analytics.avg-visit-frequency / GES2_ANALYTICS_AVG_VISIT_FREQUENCY.
+    dwell-min-sample: ${GES2_DWELL_MIN_SAMPLE:5}
+    # Temporary LEISURE/ART/… vocabulary until case-owner data; marked in API quality block.
+    demo-goals: ${GES2_DEMO_GOALS:true}
 
 logging:
   level:

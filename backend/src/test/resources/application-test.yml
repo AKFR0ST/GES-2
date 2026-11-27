@@ -34,3 +34,6 @@ ges2:
     processed-dir: target/test-demo-data/processed
     error-dir: target/test-demo-data/error
     research-config-path: target/test-demo-data/research/calibration.json
+  analytics:
+    dwell-min-sample: 5
+    demo-goals: true

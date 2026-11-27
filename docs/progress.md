@@ -1,22 +1,21 @@
-# Progress — Stage 5
+# Progress — Stage 6
 
 ## Done
 
-- Liquibase `003-visits-import`: `visits`, `sensor_readings`, `ticket_records`; FK `activities.visit_id` → `visits`; schema_stage=5 (prior changesets untouched)
-- Observed visits: one profile + Moscow date; check-in/out API; evidence SELF_REPORTED / PROBABLE_PRESENCE / TICKET_VALIDATED (raise-only)
-- Geofence Haversine with configurable demo center/radius; coords accepted for the request only — never stored or logged; uncertain/outside do not raise evidence
-- Frontend «Я в ГЭС-2»: GEOLOCATION consent separate; `navigator.geolocation` only on tap; deny/timeout/inaccurate/no HTTPS → voluntary lower-evidence path; app not blocked
-- CSV import (sensors + tickets) with validation errors reported (no silent skip); idempotent re-import; ticket status advances from newer records without regress from older
-- `visitor_ref` = pre-verified internal UUID only; unknown refs stay unlinked (no random profile assignment)
-- Trusted VALIDATED + known link → visit + EVENT_ATTENDED exactly once; registration/purchase ≠ attendance
-- `@Scheduled` inbox → processed/error; optional protected `POST /api/import/sensors|tickets`; research calibration JSON (aggregate only)
-- `/api/visitor/stats.visits` = observed digital visits; `/api/canvas.estimatedTotalVisits` = counter entrances — never summed together
+- Marketer analytics hub: `GET /api/analytics?from=&to=` (Europe/Moscow bounds) with SQL-backed KPIs + segments in one response; `GET /api/analytics/segments`; `GET /api/recommendations` (top-3); `GET /api/crm/export` (CSV)
+- Honest metrics: raw counter entrances; undercount-only `corrected=raw/(1-p)` with DEMO marking / sensitivity range (not CI); observed digital visits + evidence; unique profiles; repeat-profile share; unique physical visitors only with justified frequency else «Недостаточно данных»; coverage null when no denominator; goals with UNKNOWN; tickets vs VALIDATED per event; QR/views as interest; dwell when sample enough
+- Segments ART/LEISURE/WORK/SOCIAL/EVENT/OTHER/UNKNOWN by unique profiles; CRM-reachable separate; overlap note; JTBD ≠ game archetypes
+- Recommendations: current events ranked by tag/goal/route weight sum; stable ties; sparse → general picks with reason
+- CRM: voluntary email + active MARKETING; formula-safe CSV; withdraw excludes next export; no mail sends
+- `/dashboard` one page: period, KPIs, dynamics, goals, segments, popular events, quality, insights, CSV — monochrome + hatching
+- Liquibase `004-analytics-hub` (schema_stage=6); public `/api/canvas` unchanged / separate
+- Tests for correction math, CRM escaping, VisitGoal UNKNOWN, analytics integration acceptance
 
 ## Changed files (high level)
 
-- Backend: entities/repos for Visit/SensorReading/TicketRecord; VisitService, GeofenceService, import services, scheduler, VisitController, ImportController; stats + canvas wiring; Liquibase 003; tests
-- Frontend: check-in UX on home, API client, VisitorContext geo consent + check-in/out; canvas counter label; portrait visits label
-- `demo-data/` emulators + README; docker volume mount; `.env.example`; `README.md`, `docs/progress.md`
+- Backend: analytics services/DTOs/controllers, CRM + recommendations, repos queries, Ges2Properties.analytics, ResearchCalibration typed load, Liquibase 004, tests
+- Frontend: DashboardPage hub, charts, API client, CSS
+- `demo-data/research/calibration.json` demo undercount params; `README.md`, `docs/progress.md`, `.env.example`
 
 ## Run / check commands
 
@@ -24,26 +23,24 @@
 cd backend && ./mvnw test
 cd frontend && npm install && npm test && npm run build
 cp .env.example .env && docker compose up --build   # needs Docker daemon
-# optional: cp demo-data/samples/sensors-demo.csv demo-data/inbox/
 ```
 
 ## Checks
 
-- `./mvnw test` — **passed** (37 tests: geofence, import unit, visits/import integration, prior Stage 2–4)
-- `npm test` — **passed** (9 tests)
+- `./mvnw test` — **passed** (48 tests: correction math, CRM escape, VisitGoal, analytics integration, prior stages)
+- `npm test` — **passed** (11 tests)
 - `npm run build` — **passed**
 - `docker compose up --build` — **not verified here**: Docker CLI unavailable in this agent VM
-- Live HTTPS geolocation on a phone — **not verified** in agent VM
 
 ## Limits
 
-- No continuous tracking / precise indoor positioning
-- Demo geofence until approved site survey
-- CSV/research paths are emulators, not live venue integrations
-- Dashboard remains a stub beyond Basic auth ping
-- Same-day physical re-entry under-counted by design (one observed digital visit per day)
+- Goal vocabulary ART/LEISURE/… is temporary DEMO until case-owner data
+- Counter correction from emulator calibration is marked DEMO
+- Unique physical visitors stay unavailable without justified avg visit frequency
+- No real mail sends; CSV is export-only
+- Public canvas still has no visitor-level data
 
 ## Open questions
 
-- Approved geofence polygon vs circular demo radius
-- Whether marketers need a separate authenticated dump of counter vs digital series
+- Case-owner goal vocabulary and justified visit-frequency research values
+- Whether marketers want a dedicated dump of counter vs digital daily series beyond the hub JSON

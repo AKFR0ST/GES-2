@@ -1,11 +1,11 @@
 # GES-2 — Живой портрет
 
-Hackathon prototype. Stage 5: observed visits (self-report / geofence / trusted ticket) and automatic external CSV import. Counter entrances, tickets, and digital visits stay separate metrics.
+Hackathon prototype. Stage 6: marketer analytics hub — SQL-backed KPIs, segments, recommendations, CRM CSV. Counter entrances, tickets, and digital visits stay separate metrics. Public `/api/canvas` remains aggregate-only.
 
 ## Stack
 
 - **Backend:** Java 21, Spring Boot 4.0, Maven Wrapper, Spring Web MVC, JPA, Validation, Liquibase, PostgreSQL, Spring Security (Basic for marketer paths), Actuator, springdoc OpenAPI, `@Scheduled` import
-- **Frontend:** React, TypeScript, Vite, React Router, plain CSS, SVG portrait + canvas generators, Vitest
+- **Frontend:** React, TypeScript, Vite, React Router, plain CSS, SVG portrait + canvas + dashboard charts, Vitest
 - **Ops:** Docker Compose (PostgreSQL + backend + frontend Nginx); `demo-data/` mounted for CSV emulators
 
 ## Interfaces
@@ -33,6 +33,7 @@ docker compose up --build
 - Health via frontend proxy: http://localhost/api/health
 - Visitor app: http://localhost/app
 - Collective canvas: http://localhost/canvas
+- Dashboard: http://localhost/dashboard
 - Swagger: http://localhost:8080/api/swagger-ui.html
 
 Profiles: `local` (default), `demo`. DB via `DB_URL`, `DB_USER`, `DB_PASSWORD`. Marketer Basic auth via `GES2_ADMIN_USER` / `GES2_ADMIN_PASSWORD` (server-only). Set `GES2_COOKIE_SECURE=true` behind HTTPS.
@@ -59,6 +60,34 @@ npm test
 npm run build
 ```
 
+## Analytics semantics (Stage 6)
+
+| Metric | Meaning |
+|--------|---------|
+| Raw counter entrances | Sum of imported interval entrances — **not** unique people |
+| Corrected estimate | Only for undercount-only missed-entry share `p`: `raw/(1-p)`; sensitivity from p bounds is **not** a CI; emulator corrections marked DEMO |
+| Observed digital visits | Rows in `visits` for the Moscow period (1 profile × day) with evidence breakdown |
+| Unique observed profiles | `COUNT DISTINCT visitor_id` |
+| Repeat profiles share | Share of observed profiles with ≥2 observed days — **not** real GES-2 repeat rate |
+| Unique physical visitors | `corrected_or_raw / avgVisitFrequency` only when frequency is justified; else «Недостаточно данных» |
+| Digital coverage | Observed visits / estimated flow when counter coverage exists; null if no denominator; >100% marked, not clamped |
+| Goals | Visit-linked primary only; empty → UNKNOWN; demo vocabulary until case-owner data |
+| Tickets | REGISTERED/PURCHASED vs VALIDATED per event — never summed with general entrances |
+| QR/views | Interest/interactions, not zone load |
+| Dwell | Average only with enough start/end samples; else unavailable |
+
+**Do not** sum counter entrances + tickets + digital visits into one metric.
+
+## Stage 6 API (marketer Basic)
+
+| Method | Path | Notes |
+|--------|------|--------|
+| GET | `/api/analytics?from=&to=` | Moscow inclusive dates; metrics + segments; SQL-backed |
+| GET | `/api/analytics/segments?from=&to=` | Same period; overlap of profiles across goals possible |
+| GET | `/api/recommendations` | Top-3 current events; sparse → honest general picks |
+| GET | `/api/crm/export?from=&to=` | CSV: email + segments for voluntary email + MARKETING consent |
+| GET | `/api/analytics/ping` | Auth gate |
+
 ## Visits & evidence (Stage 5)
 
 | Signal | Creates observed visit? | Notes |
@@ -75,9 +104,7 @@ npm run build
 
 ## Import emulators
 
-See [demo-data/README.md](demo-data/README.md). Drop `sensors-*.csv` / `tickets-*.csv` into `demo-data/inbox/` (or `POST /api/import/sensors|tickets` with marketer Basic auth). Re-import is idempotent. Research calibration JSON is aggregate-only.
-
-**Do not** sum counter entrances + tickets + digital visits into one metric.
+See [demo-data/README.md](demo-data/README.md). Drop `sensors-*.csv` / `tickets-*.csv` into `demo-data/inbox/` (or `POST /api/import/sensors|tickets` with marketer Basic auth). Re-import is idempotent. Research calibration JSON is aggregate-only (may include demo undercount `p`).
 
 ## Portrait & canvas
 
@@ -87,7 +114,7 @@ See [demo-data/README.md](demo-data/README.md). Drop `sensors-*.csv` / `tickets-
 
 Demo routes live in `frontend/src/data/demoRoutes.json` and **do not** claim to match the real GES-2 building plan.
 
-## Stage 5 API
+## Stage 5 API (still used)
 
 | Method | Path | Notes |
 |--------|------|--------|
@@ -109,12 +136,11 @@ Demo routes live in `frontend/src/data/demoRoutes.json` and **do not** claim to 
 |--------|------|--------|
 | GET | `/api/visitor` | Guest or current profile; **does not create** a profile |
 | POST | `/api/visitor` | Voluntary activation + PERSONALIZATION; sets HttpOnly `GES2_VISITOR_ID` |
-| POST | `/api/consents` | Update consent; PERSONALIZATION revoke clears personal activity trail; GEOLOCATION separate |
+| POST | `/api/consents` | Update consent; PERSONALIZATION revoke clears personal activity trail; GEOLOCATION / MARKETING separate |
 | GET | `/api/events`, `/api/events/{id}` | Public catalog |
 | GET | `/api/artworks/{id}` | Public artwork |
 | POST | `/api/activities` | Client actions with UUID `eventId` idempotency |
 | GET | `/api/visitor/stats` | seed, interactions, counts, favorites, **observed visits** |
-| GET | `/api/analytics/ping` | Marketer Basic auth gate |
 
 Synthetic catalog seed is **demo fiction**, not real GES-2 programme or contacts.
 

@@ -28,7 +28,12 @@ public class SecurityConfig {
         .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(
             auth ->
-                auth.requestMatchers("/api/admin/**", "/api/analytics/**", "/api/import/**", "/api/crm/**")
+                auth.requestMatchers(
+                        "/api/admin/**",
+                        "/api/analytics/**",
+                        "/api/import/**",
+                        "/api/crm/**",
+                        "/api/recommendations/**")
                     .hasRole("MARKETER")
                     .requestMatchers(
                         HttpMethod.GET,

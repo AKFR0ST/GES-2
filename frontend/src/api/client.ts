@@ -1,3 +1,5 @@
+import type { AnalyticsResponse, RecommendationsResponse } from '../dashboard/types'
+
 export type ConsentMap = Record<string, boolean>
 
 export type VisitorProfile = {
@@ -190,6 +192,62 @@ export async function pingAnalytics(
     headers: { Authorization: `Basic ${token}` },
   })
   return parseJson(response)
+}
+
+function basicAuthHeader(username: string, password: string): HeadersInit {
+  return { Authorization: `Basic ${btoa(`${username}:${password}`)}` }
+}
+
+export async function getAnalytics(
+  username: string,
+  password: string,
+  from: string,
+  to: string,
+): Promise<AnalyticsResponse> {
+  const params = new URLSearchParams({ from, to })
+  const response = await fetch(`/api/analytics?${params}`, {
+    headers: basicAuthHeader(username, password),
+  })
+  return parseJson(response)
+}
+
+export async function getRecommendations(
+  username: string,
+  password: string,
+): Promise<RecommendationsResponse> {
+  const response = await fetch('/api/recommendations', {
+    headers: basicAuthHeader(username, password),
+  })
+  return parseJson(response)
+}
+
+export async function downloadCrmExport(
+  username: string,
+  password: string,
+  from: string,
+  to: string,
+): Promise<void> {
+  const params = new URLSearchParams({ from, to })
+  const response = await fetch(`/api/crm/export?${params}`, {
+    headers: basicAuthHeader(username, password),
+  })
+  if (!response.ok) {
+    let message = response.statusText
+    try {
+      const body = (await response.json()) as { message?: string }
+      if (body.message) message = body.message
+    } catch {
+      // ignore
+    }
+    throw new Error(message)
+  }
+  const blob = await response.blob()
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'ges2-crm-export.csv'
+  a.click()
+  URL.revokeObjectURL(url)
 }
 
 export function newEventId(): string {
