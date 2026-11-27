@@ -12,6 +12,7 @@ public class Ges2Properties {
   private final Geofence geofence = new Geofence();
   private final ImportConfig importConfig = new ImportConfig();
   private final Analytics analytics = new Analytics();
+  private final GigaChat gigaChat = new GigaChat();
 
   public Admin getAdmin() {
     return admin;
@@ -39,6 +40,10 @@ public class Ges2Properties {
 
   public Analytics getAnalytics() {
     return analytics;
+  }
+
+  public GigaChat getGigaChat() {
+    return gigaChat;
   }
 
   public static class Admin {
@@ -313,6 +318,88 @@ public class Ges2Properties {
 
     public void setDemoGoals(boolean demoGoals) {
       this.demoGoals = demoGoals;
+    }
+  }
+
+  /**
+   * Optional GigaChat client for marketer insights. Disabled without credentials; TLS verification
+   * stays on. Never send emails, visitor ids, or raw events — only computed aggregates.
+   */
+  public static class GigaChat {
+    /** Master switch; also effectively off when authorizationKey is blank. */
+    private boolean enabled = false;
+
+    /** Base64 authorization key from Studio (Client ID:Secret). Server-only. */
+    private String authorizationKey = "";
+
+    private String scope = "GIGACHAT_API_PERS";
+
+    private String oauthUrl = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth";
+
+    private String apiBaseUrl = "https://api.giga.chat/v1";
+
+    private String model = "GigaChat";
+
+    private int timeoutMs = 12_000;
+
+    public boolean isEnabled() {
+      return enabled;
+    }
+
+    public void setEnabled(boolean enabled) {
+      this.enabled = enabled;
+    }
+
+    public String getAuthorizationKey() {
+      return authorizationKey;
+    }
+
+    public void setAuthorizationKey(String authorizationKey) {
+      this.authorizationKey = authorizationKey;
+    }
+
+    public String getScope() {
+      return scope;
+    }
+
+    public void setScope(String scope) {
+      this.scope = scope;
+    }
+
+    public String getOauthUrl() {
+      return oauthUrl;
+    }
+
+    public void setOauthUrl(String oauthUrl) {
+      this.oauthUrl = oauthUrl;
+    }
+
+    public String getApiBaseUrl() {
+      return apiBaseUrl;
+    }
+
+    public void setApiBaseUrl(String apiBaseUrl) {
+      this.apiBaseUrl = apiBaseUrl;
+    }
+
+    public String getModel() {
+      return model;
+    }
+
+    public void setModel(String model) {
+      this.model = model;
+    }
+
+    public int getTimeoutMs() {
+      return timeoutMs;
+    }
+
+    public void setTimeoutMs(int timeoutMs) {
+      this.timeoutMs = timeoutMs;
+    }
+
+    public boolean isConfigured() {
+      return enabled && authorizationKey != null && !authorizationKey.isBlank();
     }
   }
 }

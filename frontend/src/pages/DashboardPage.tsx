@@ -4,6 +4,8 @@ import {
   getAnalytics,
   getRecommendations,
   pingAnalytics,
+  postAnalyticsInsights,
+  type AiInsightsResponse,
 } from '../api/client'
 import { AttendanceChart, GoalsChart } from '../dashboard/charts'
 import type { AnalyticsResponse, RecommendationsResponse } from '../dashboard/types'
@@ -51,6 +53,7 @@ export function DashboardPage() {
   const [to, setTo] = useState(() => moscowToday())
   const [analytics, setAnalytics] = useState<AnalyticsResponse | null>(null)
   const [recs, setRecs] = useState<RecommendationsResponse | null>(null)
+  const [aiInsights, setAiInsights] = useState<AiInsightsResponse | null>(null)
 
   const load = useCallback(async () => {
     setBusy(true)
@@ -97,6 +100,18 @@ export function DashboardPage() {
       await downloadCrmExport(username, password, from, to)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Export failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function onAiInsights() {
+    setBusy(true)
+    setError(null)
+    try {
+      setAiInsights(await postAnalyticsInsights(username, password, from, to))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Insights failed')
     } finally {
       setBusy(false)
     }
@@ -378,6 +393,40 @@ export function DashboardPage() {
                 <p className="muted small">Ограничение: {insight.limit}</p>
               </article>
             ))}
+            <div className="actions" style={{ marginTop: '1rem' }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={busy}
+                onClick={() => void onAiInsights()}
+              >
+                AI-наблюдения (GigaChat / шаблоны)
+              </button>
+            </div>
+            {aiInsights ? (
+              <div className="panel" style={{ marginTop: '0.75rem' }}>
+                <p className="muted small">
+                  Источник: {aiInsights.source}
+                  {aiInsights.gigachatConfigured ? '' : ' · ключ не задан'}
+                  {aiInsights.error ? ` · ошибка: ${aiInsights.error}` : ''}
+                </p>
+                {aiInsights.observations.map((obs, idx) => (
+                  <article key={`${obs.title}-${idx}`} className="insight-block">
+                    <h3>
+                      {obs.title}
+                      {obs.marketingHypothesis ? ' · гипотеза' : ''}
+                    </h3>
+                    <p>{obs.body}</p>
+                  </article>
+                ))}
+                <h3>Ограничения</h3>
+                <ul className="simple-list">
+                  {aiInsights.limits.map((lim) => (
+                    <li key={lim}>{lim}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
           </section>
         </>
       ) : null}

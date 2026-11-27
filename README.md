@@ -1,11 +1,11 @@
 # GES-2 — Живой портрет
 
-Hackathon prototype. Stage 6: marketer analytics hub — SQL-backed KPIs, segments, recommendations, CRM CSV. Counter entrances, tickets, and digital visits stay separate metrics. Public `/api/canvas` remains aggregate-only.
+Hackathon prototype. Stage 7: optional add-ons — poster PNG sharing, minimal PWA, optional GigaChat marketer insights. Core visitor / canvas / analytics scenario unchanged. Achievements (D) **not** implemented.
 
 ## Stack
 
-- **Backend:** Java 21, Spring Boot 4.0, Maven Wrapper, Spring Web MVC, JPA, Validation, Liquibase, PostgreSQL, Spring Security (Basic for marketer paths), Actuator, springdoc OpenAPI, `@Scheduled` import
-- **Frontend:** React, TypeScript, Vite, React Router, plain CSS, SVG portrait + canvas + dashboard charts, Vitest
+- **Backend:** Java 21, Spring Boot 4.0, Maven Wrapper, Spring Web MVC, JPA, Validation, Liquibase, PostgreSQL, Spring Security (Basic for marketer paths), Actuator, springdoc OpenAPI, `@Scheduled` import, optional GigaChat HTTP client
+- **Frontend:** React, TypeScript, Vite, React Router, plain CSS, SVG portrait + canvas + dashboard charts, Vitest, optional PWA (manifest + static SW)
 - **Ops:** Docker Compose (PostgreSQL + backend + frontend Nginx); `demo-data/` mounted for CSV emulators
 
 ## Interfaces
@@ -16,10 +16,21 @@ Hackathon prototype. Stage 6: marketer analytics hub — SQL-backed KPIs, segmen
 | `/app/events` | Afisha with 5 category filters, favorites, demo booking actions |
 | `/app/events/:id` | Event detail |
 | `/app/artworks/:id` | Artwork page; QR = ordinary link `?source=qr` (no scanner) |
-| `/app/portrait` | Personal portrait + stats (includes observed visit count) |
+| `/app/portrait` | Personal portrait + stats + optional PNG poster |
 | `/app/favorites` | Saved favorites |
-| `/canvas` | Public fullscreen collective canvas (digital aggregates + separate counter total) |
-| `/dashboard` | Analytics hub — requires marketer Basic auth before any data |
+| `/canvas` | Public fullscreen collective canvas; day picker; optional day poster PNG |
+| `/dashboard` | Analytics hub — marketer Basic auth; optional AI observations |
+
+## Feature flags (independently disableable)
+
+| Feature | Disable | Default |
+|---------|---------|---------|
+| A Poster | `VITE_FEATURE_POSTER=false` (frontend build) | on |
+| B PWA | `VITE_FEATURE_PWA=false` (frontend build) | on |
+| C GigaChat | `GES2_GIGACHAT_ENABLED=false` or empty `GES2_GIGACHAT_AUTH_KEY` | off |
+| D Achievements | — | **not shipped** |
+
+Core scenario works with all of A/B/C off.
 
 ## Quick start (Docker)
 
@@ -60,6 +71,35 @@ npm test
 npm run build
 ```
 
+## Stage 7 — Poster (A)
+
+- Export personal or collective SVG to PNG (Canvas + `XMLSerializer`) with Moscow date and GES-2 caption
+- Day poster uses **selected-day** public aggregates from `/api/canvas?date=` — no contacts, IDs, or sensitive fields on the image
+- Prefer Web Share API (file) when available; else download
+- Current poster only — no archive, server-side render, or public profile link
+
+**Mobile limits:** iOS Safari usually needs HTTPS for `navigator.share({ files })`; some older WebViews fail SVG→canvas (`drawImage` / `toBlob`) — UI shows an error and suggests a screenshot. Download fallback uses a temporary object URL.
+
+## Stage 7 — PWA (B)
+
+- Minimal installable shell: `manifest.webmanifest`, icons under `/icons/`, `sw.js`
+- Service worker caches **static assets only**; never caches `/api/**`; does not claim offline for `/dashboard` or personal server-data pages
+- No full offline mode, push notifications, or background GPS
+- `vite-plugin-pwa` not used: current Vite 8 is outside its peer range — custom SW instead
+
+**Android / iOS / HTTPS notes:** Chrome Android install prompts need HTTPS (or localhost). iOS uses «Add to Home Screen»; SW support exists but install UX differs. Behind a reverse proxy set HTTPS and `GES2_COOKIE_SECURE=true`.
+
+## Stage 7 — GigaChat (C)
+
+- Optional server client; `POST /api/analytics/insights` (marketer Basic only)
+- Request body/query: `from` / `to` (Moscow dates). Payload to the model: computed aggregates, sample sizes, quality, limits — **never** email, visitor IDs, or raw events
+- Model returns 2–3 observations / marketing hypotheses; does not invent or recompute facts
+- Timeout / HTTP / parse errors → template fallback (`source=TEMPLATE`)
+- TLS verification **on** (JVM default trust store). Some environments need Russian CA roots for Sber endpoints — failures fall back to templates without disabling TLS
+- Without key the rest of the app works; dashboard button still returns templates
+
+Env (server-only): `GES2_GIGACHAT_ENABLED`, `GES2_GIGACHAT_AUTH_KEY`, optional `GES2_GIGACHAT_SCOPE`, `GES2_GIGACHAT_OAUTH_URL`, `GES2_GIGACHAT_API_URL`, `GES2_GIGACHAT_MODEL`, `GES2_GIGACHAT_TIMEOUT_MS`.
+
 ## Analytics semantics (Stage 6)
 
 | Metric | Meaning |
@@ -77,6 +117,12 @@ npm run build
 | Dwell | Average only with enough start/end samples; else unavailable |
 
 **Do not** sum counter entrances + tickets + digital visits into one metric.
+
+## Stage 7 API (marketer Basic)
+
+| Method | Path | Notes |
+|--------|------|--------|
+| POST | `/api/analytics/insights` | Optional AI observations; templates without key |
 
 ## Stage 6 API (marketer Basic)
 
@@ -110,6 +156,7 @@ See [demo-data/README.md](demo-data/README.md). Drop `sensors-*.csv` / `tickets-
 
 - Personal: `frontend/src/portrait/` — replaceable rules + pure generator + React SVG
 - Collective: `frontend/src/canvas/` — separate composition rules; shared SVG primitives in `portrait/svgPrimitives.ts`
+- Poster helpers: `frontend/src/poster/`
 - `estimatedTotalVisits` on canvas = sum of imported **counter entrances** for the Moscow day (null if none) — separate from `interactions` / observed digital visits
 
 Demo routes live in `frontend/src/data/demoRoutes.json` and **do not** claim to match the real GES-2 building plan.

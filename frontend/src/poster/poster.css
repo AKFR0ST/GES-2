@@ -1,0 +1,11 @@
+.poster-share {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.poster-share-status {
+  font-size: 0.85rem;
+  color: #333;
+}

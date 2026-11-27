@@ -1,5 +1,10 @@
+import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
+import { features } from '../../features'
 import { Portrait } from '../../portrait/Portrait'
+import { generatePortrait } from '../../portrait/portraitGenerator'
+import { PosterShareButton } from '../../poster/PosterShareButton'
+import { moscowTodayIso } from '../../poster/posterMeta'
 import { CATEGORY_LABELS } from '../../visitor/labels'
 import { useVisitor } from '../../visitor/VisitorContext'
 
@@ -13,6 +18,9 @@ export function PortraitPage() {
     saveAction,
     canRecord,
   } = useVisitor()
+
+  const posterScene = useMemo(() => generatePortrait(portraitInput), [portraitInput])
+  const posterDate = moscowTodayIso()
 
   return (
     <section className="page">
@@ -30,6 +38,17 @@ export function PortraitPage() {
             : 'Локальный базовый портрет гостя'
         }
       />
+
+      {features.poster ? (
+        <div className="actions" style={{ marginTop: '0.75rem' }}>
+          <PosterShareButton
+            scene={posterScene}
+            kind="personal"
+            isoDate={posterDate}
+            label="Постер PNG"
+          />
+        </div>
+      ) : null}
 
       {!visitor?.activated ? (
         <div className="panel">
@@ -60,6 +79,15 @@ export function PortraitPage() {
             ))}
           </ul>
           <div className="actions">
+            {features.poster ? (
+              <PosterShareButton
+                scene={posterScene}
+                kind="personal"
+                isoDate={posterDate}
+                label="Поделиться постером"
+                disabled={saving}
+              />
+            ) : null}
             <button
               type="button"
               className="btn btn-secondary"

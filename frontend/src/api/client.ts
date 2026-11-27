@@ -221,6 +221,38 @@ export async function getRecommendations(
   return parseJson(response)
 }
 
+export type AiInsightsResponse = {
+  source: 'GIGACHAT' | 'TEMPLATE' | string
+  from: string
+  to: string
+  timezone: string
+  observations: Array<{
+    title: string
+    body: string
+    marketingHypothesis: boolean
+  }>
+  limits: string[]
+  error: string | null
+  gigachatConfigured: boolean
+}
+
+export async function postAnalyticsInsights(
+  username: string,
+  password: string,
+  from: string,
+  to: string,
+): Promise<AiInsightsResponse> {
+  const response = await fetch('/api/analytics/insights', {
+    method: 'POST',
+    headers: {
+      ...basicAuthHeader(username, password),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ from, to }),
+  })
+  return parseJson(response)
+}
+
 export async function downloadCrmExport(
   username: string,
   password: string,
