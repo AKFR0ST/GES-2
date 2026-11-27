@@ -1,48 +1,51 @@
-# Progress — Stage 2
+# Progress — Stage 3
 
 ## Done
 
-- Liquibase `002-visitor-core`: `visitors`, `consents`, `cultural_events`, `artworks`, `activities` (nullable `visit_id` without FK — Stage 5)
-- Anonymous visitor cookie (`GES2_VISITOR_ID`, HttpOnly, SameSite=Lax, Secure when `GES2_COOKIE_SECURE=true`); GET `/api/visitor` never creates a profile
-- Consents PERSONALIZATION / GEOLOCATION / MARKETING; PERSONALIZATION revoke deletes personal activities and stops recording/use until re-granted
-- Public catalog APIs + synthetic seed (13 events, 4 artworks, relative dates; fictional only)
-- Activity recording with UUID `eventId` idempotency (duplicate = no-op; conflicting reuse = 409); client cannot send `EVENT_ATTENDED` / `visitorId` / `source`
-- Visitor stats: stable seed, interactions, countsByCategory/Action, favoriteIds from latest favorite state, visits=0, replaceable action weights
-- Spring Security: public catalog/canvas APIs; Basic auth for `/api/admin/**`, `/api/analytics/**`, `/api/import/**`, `/api/crm/**`; same-origin check on cookie mutations
-- Frontend `/app` catalog + activation + activities/stats; `/dashboard` requires marketer login before content
+- Mobile visitor UI under `/app` with nested routes: home, afisha, event detail, artwork (incl. `?source=qr`), portrait, favorites
+- Temporary monochrome portrait generator (`portraitRules.ts` + pure `portraitGenerator.ts` + `Portrait.tsx`): deterministic SVG, stable ids, density limits, CSS enter animation with `prefers-reduced-motion`
+- Guest sees local base portrait; voluntary «Сохранить мой портрет» activates profile; after save actions re-fetch `/api/visitor/stats` before updating portrait (no optimistic-as-saved)
+- Home: «Сегодня в ГЭС-2», visit scenarios ART|LEISURE|WORK|SOCIAL|EVENT|OTHER, demo 15/30/60 min routes from static JSON (explicitly not real building plans)
+- Afisha: filter by 5 categories; cards with date/price/tags; favorite add/remove; demo registration/purchase/external link labeled as demo
+- Without PERSONALIZATION pages work; personal analytics not recorded
+- Vitest: generator determinism + category-change stability
 
 ## Changed files (high level)
 
-- `backend/` — schema, entities, services, controllers, security, seed, integration tests
-- `frontend/` — API client, `/app` catalog UX, dashboard auth gate, CSS
-- `docker-compose.yml`, `.env.example`, `README.md`, `docs/progress.md`
+- `frontend/src/portrait/` — rules, generator, React SVG, CSS, tests
+- `frontend/src/pages/visitor/` — AppLayout, home, events, event detail, artwork, portrait, favorites
+- `frontend/src/visitor/` — context + labels; `frontend/src/data/demoRoutes.json`
+- `frontend/src/components/` — AppNav, EventCard, StatusBanner; routes in `App.tsx`; mobile CSS
+- `frontend/package.json`, `vitest.config.ts`, lockfile — `vitest` + `npm test`
+- `README.md`, `docs/progress.md`
+
+Backend Stage 2 APIs unchanged.
 
 ## Run / check commands
 
 ```bash
+cd frontend && npm install && npm test && npm run build
 cd backend && ./mvnw test
-cd backend && ./mvnw -DskipTests package
-cd frontend && npm install && npm run build
 cp .env.example .env && docker compose up --build   # needs Docker daemon
 ```
 
 ## Checks
 
-- `./mvnw test` — **passed** (6 tests: health, favorites unit, visitor-core integration covering catalog guest, cookie activation, duplicate eventId, illegal EVENT_ATTENDED, consent cleanup, analytics auth)
-- `./mvnw -DskipTests package` — **passed**
+- `npm test` — **passed** (5 portrait generator tests)
 - `npm run build` — **passed**
+- `./mvnw test` — **passed** (6 backend tests; unchanged Stage 2 suite)
 - `docker compose up --build` — **not verified here**: Docker CLI not available in this agent VM
+- End-to-end browser acceptance (activate → favorite → refresh → unfavorite on a phone) — **not verified here**: no running Postgres/backend stack in this VM
 
 ## Limits
 
-- No Stage 5 visits / ticket attendance / physical presence logic (`visit_id` column only)
-- Canvas and dashboard analytics are stubs; dashboard only gates auth
-- Catalog seed is synthetic demo data — not a real integration or real GES-2 events
-- Tests use H2 `create-drop` (Liquibase off); Postgres runtime still uses Liquibase + `ddl-auto=validate`
-- No full RBAC; single in-memory marketer user from env
+- Portrait art is temporary/replaceable; not final designer composition
+- Demo routes/bookings are labeled fiction — not real GES-2 navigation or ticketing
+- Confirmed visits stay `0` until Stage 5 (visit boost exists in rules but unused without data)
+- No PWA, quests, AR, geolocation, or Stage 5 attendance
+- Canvas / dashboard still stubs from earlier stages
 
 ## Open questions
 
-- Whether CSRF cookie token should replace the current same-origin Origin/Referer check for SPA mutations
-- Preferred production default for `GES2_ADMIN_PASSWORD` injection (secrets manager vs compose env only)
-- Whether demo seed should move from ApplicationRunner into Liquibase/CSV under `demo-data/` for offline inspection
+- Whether home and recommendations should eventually split into separate screens
+- Preferred vitest major once Vite 8 peer support stabilizes (currently vitest 3.2.x)

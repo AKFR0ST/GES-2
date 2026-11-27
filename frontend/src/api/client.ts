@@ -20,6 +20,15 @@ export type CulturalEvent = {
   registrationUrl: string | null
 }
 
+export type Artwork = {
+  id: string
+  title: string
+  description: string
+  category: string
+  zone: string
+  tags: string[]
+}
+
 export type VisitorStats = {
   seed: number
   interactions: number
@@ -77,6 +86,20 @@ export async function listEvents(): Promise<CulturalEvent[]> {
   return parseJson(response)
 }
 
+export async function getEvent(id: string): Promise<CulturalEvent> {
+  const response = await fetch(`/api/events/${encodeURIComponent(id)}`, {
+    credentials: 'include',
+  })
+  return parseJson(response)
+}
+
+export async function getArtwork(id: string): Promise<Artwork> {
+  const response = await fetch(`/api/artworks/${encodeURIComponent(id)}`, {
+    credentials: 'include',
+  })
+  return parseJson(response)
+}
+
 export async function recordActivity(input: {
   eventId: string
   type: string
@@ -110,4 +133,8 @@ export async function pingAnalytics(
 
 export function newEventId(): string {
   return crypto.randomUUID()
+}
+
+export function canRecordPersonal(visitor: VisitorProfile | null): boolean {
+  return Boolean(visitor?.activated && visitor.consents.PERSONALIZATION)
 }
