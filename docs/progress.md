@@ -1,51 +1,48 @@
-# Progress — Stage 1
+# Progress — Stage 2
 
 ## Done
 
-- Monorepo layout: `backend/`, `frontend/`, `demo-data/`, `docs/`
-- Spring Boot 4.0.10 app with Web MVC, JPA, Validation, Liquibase, PostgreSQL driver, Actuator, GET `/api/health`
-- Profiles `local` and `demo`; DB via env; `ddl-auto=validate`; no secrets in git
-- OpenAPI/Swagger via springdoc-openapi `3.0.3` (compatible with Boot 4.0.x)
-- React + TypeScript + Vite frontend with routes `/app`, `/canvas`, `/dashboard`, B&W theme, visitor nav, honest stubs
-- Docker Compose: PostgreSQL (healthcheck + volume), backend, frontend Nginx (SPA fallback + `/api` proxy)
-- Vite dev proxy for `/api`; no global permissive CORS
-- Maven Wrapper; `.env.example`; root `.gitignore`
+- Liquibase `002-visitor-core`: `visitors`, `consents`, `cultural_events`, `artworks`, `activities` (nullable `visit_id` without FK — Stage 5)
+- Anonymous visitor cookie (`GES2_VISITOR_ID`, HttpOnly, SameSite=Lax, Secure when `GES2_COOKIE_SECURE=true`); GET `/api/visitor` never creates a profile
+- Consents PERSONALIZATION / GEOLOCATION / MARKETING; PERSONALIZATION revoke deletes personal activities and stops recording/use until re-granted
+- Public catalog APIs + synthetic seed (13 events, 4 artworks, relative dates; fictional only)
+- Activity recording with UUID `eventId` idempotency (duplicate = no-op; conflicting reuse = 409); client cannot send `EVENT_ATTENDED` / `visitorId` / `source`
+- Visitor stats: stable seed, interactions, countsByCategory/Action, favoriteIds from latest favorite state, visits=0, replaceable action weights
+- Spring Security: public catalog/canvas APIs; Basic auth for `/api/admin/**`, `/api/analytics/**`, `/api/import/**`, `/api/crm/**`; same-origin check on cookie mutations
+- Frontend `/app` catalog + activation + activities/stats; `/dashboard` requires marketer login before content
 
 ## Changed files (high level)
 
-- `backend/` — Spring Boot project, Dockerfile, Liquibase changelog, health API, scaffold packages
-- `frontend/` — Vite React TS app, Nginx config, Dockerfile
-- `docker-compose.yml`, `.env.example`, `.gitignore`
-- `demo-data/`, `docs/progress.md`, `README.md`
+- `backend/` — schema, entities, services, controllers, security, seed, integration tests
+- `frontend/` — API client, `/app` catalog UX, dashboard auth gate, CSS
+- `docker-compose.yml`, `.env.example`, `README.md`, `docs/progress.md`
 
-## Run commands
-
-```bash
-cp .env.example .env
-docker compose up --build
-```
+## Run / check commands
 
 ```bash
 cd backend && ./mvnw test
-cd frontend && npm run build
+cd backend && ./mvnw -DskipTests package
+cd frontend && npm install && npm run build
+cp .env.example .env && docker compose up --build   # needs Docker daemon
 ```
 
 ## Checks
 
-- `./mvnw test` — passed (HealthController WebMvcTest)
-- `./mvnw -DskipTests package` — passed (JAR built)
-- `npm run build` — passed (TypeScript + Vite production build)
-- `docker compose up --build` — **not verified here**: Docker CLI/Compose are installable, but the daemon has no usable socket in this agent VM (`unix:///var/run/docker.sock` missing). Compose files are ready for a host with Docker.
+- `./mvnw test` — **passed** (6 tests: health, favorites unit, visitor-core integration covering catalog guest, cookie activation, duplicate eventId, illegal EVENT_ATTENDED, consent cleanup, analytics auth)
+- `./mvnw -DskipTests package` — **passed**
+- `npm run build` — **passed**
+- `docker compose up --build` — **not verified here**: Docker CLI not available in this agent VM
 
 ## Limits
 
-- No business logic (portraits, visits, consent, analytics, admin auth)
-- Stub pages only; dashboard is not protected yet
-- `demo-data/` is a placeholder for later stages
-- End-to-end proxy check (`/api/health` through Nginx) depends on `docker compose up --build` on a machine with a running Docker daemon
+- No Stage 5 visits / ticket attendance / physical presence logic (`visit_id` column only)
+- Canvas and dashboard analytics are stubs; dashboard only gates auth
+- Catalog seed is synthetic demo data — not a real integration or real GES-2 events
+- Tests use H2 `create-drop` (Liquibase off); Postgres runtime still uses Liquibase + `ddl-auto=validate`
+- No full RBAC; single in-memory marketer user from env
 
 ## Open questions
 
-- Whether springdoc UI path `/api/swagger-ui.html` should stay under `/api` once Nginx/security rules tighten
-- Preferred admin Basic-auth secret name for Stage 2+
-- Whether demo profile should auto-load fixtures from `demo-data/` in a later stage
+- Whether CSRF cookie token should replace the current same-origin Origin/Referer check for SPA mutations
+- Preferred production default for `GES2_ADMIN_PASSWORD` injection (secrets manager vs compose env only)
+- Whether demo seed should move from ApplicationRunner into Liquibase/CSV under `demo-data/` for offline inspection

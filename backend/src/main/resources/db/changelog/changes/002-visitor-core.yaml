@@ -1,0 +1,252 @@
+databaseChangeLog:
+  - changeSet:
+      id: 002-visitors
+      author: stage2
+      changes:
+        - createTable:
+            tableName: visitors
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  constraints:
+                    nullable: false
+              - column:
+                  name: email
+                  type: varchar(320)
+                  constraints:
+                    nullable: true
+
+  - changeSet:
+      id: 002-consents
+      author: stage2
+      changes:
+        - createTable:
+            tableName: consents
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: visitor_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: type
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: granted
+                  type: boolean
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: consents
+            baseColumnNames: visitor_id
+            referencedTableName: visitors
+            referencedColumnNames: id
+            constraintName: fk_consents_visitor
+            onDelete: CASCADE
+        - addUniqueConstraint:
+            tableName: consents
+            columnNames: visitor_id, type
+            constraintName: uq_consents_visitor_type
+
+  - changeSet:
+      id: 002-cultural-events
+      author: stage2
+      changes:
+        - createTable:
+            tableName: cultural_events
+            columns:
+              - column:
+                  name: id
+                  type: varchar(64)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: title
+                  type: varchar(256)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: varchar(4000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: category
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: starts_at
+                  type: timestamptz
+                  constraints:
+                    nullable: false
+              - column:
+                  name: price
+                  type: numeric(12, 2)
+                  constraints:
+                    nullable: true
+              - column:
+                  name: tags
+                  type: jsonb
+                  constraints:
+                    nullable: false
+              - column:
+                  name: location
+                  type: varchar(256)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: registration_url
+                  type: varchar(512)
+                  constraints:
+                    nullable: true
+        - createIndex:
+            tableName: cultural_events
+            indexName: idx_cultural_events_starts_at
+            columns:
+              - column:
+                  name: starts_at
+
+  - changeSet:
+      id: 002-artworks
+      author: stage2
+      changes:
+        - createTable:
+            tableName: artworks
+            columns:
+              - column:
+                  name: id
+                  type: varchar(64)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: title
+                  type: varchar(256)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: varchar(4000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: category
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: zone
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: tags
+                  type: jsonb
+                  constraints:
+                    nullable: false
+
+  - changeSet:
+      id: 002-activities
+      author: stage2
+      changes:
+        - createTable:
+            tableName: activities
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: visitor_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: visit_id
+                  type: uuid
+                  constraints:
+                    nullable: true
+              - column:
+                  name: type
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: source
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: target_id
+                  type: varchar(64)
+                  constraints:
+                    nullable: true
+              - column:
+                  name: properties
+                  type: jsonb
+                  constraints:
+                    nullable: false
+              - column:
+                  name: occurred_at
+                  type: timestamptz
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: activities
+            baseColumnNames: visitor_id
+            referencedTableName: visitors
+            referencedColumnNames: id
+            constraintName: fk_activities_visitor
+            onDelete: CASCADE
+        - createIndex:
+            tableName: activities
+            indexName: idx_activities_visitor_occurred
+            columns:
+              - column:
+                  name: visitor_id
+              - column:
+                  name: occurred_at
+        - createIndex:
+            tableName: activities
+            indexName: idx_activities_type_occurred
+            columns:
+              - column:
+                  name: type
+              - column:
+                  name: occurred_at
+
+  - changeSet:
+      id: 002-schema-stage
+      author: stage2
+      changes:
+        - update:
+            tableName: app_meta
+            columns:
+              - column:
+                  name: meta_value
+                  value: "2"
+            where: meta_key = 'schema_stage'

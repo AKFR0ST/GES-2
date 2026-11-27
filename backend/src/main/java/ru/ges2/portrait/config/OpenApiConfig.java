@@ -14,7 +14,8 @@ public class OpenApiConfig {
         .info(
             new Info()
                 .title("GES-2 Living Portrait API")
-                .description("Hackathon prototype — Stage 1 scaffold only")
-                .version("0.1.0"));
+                .description(
+                    "Hackathon prototype — Stage 2: anonymous visitor, catalog, activities, stats")
+                .version("0.2.0"));
   }
 }

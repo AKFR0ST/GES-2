@@ -24,6 +24,9 @@ services:
       DB_USER: ${POSTGRES_USER:-ges2}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-ges2}
       SERVER_PORT: 8080
+      GES2_ADMIN_USER: ${GES2_ADMIN_USER:-marketer}
+      GES2_ADMIN_PASSWORD: ${GES2_ADMIN_PASSWORD:-changeme}
+      GES2_COOKIE_SECURE: ${GES2_COOKIE_SECURE:-false}
     depends_on:
       db:
         condition: service_healthy

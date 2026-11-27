@@ -37,6 +37,18 @@ springdoc:
   swagger-ui:
     path: /api/swagger-ui.html
 
+ges2:
+  admin:
+    username: ${GES2_ADMIN_USER:marketer}
+    password: ${GES2_ADMIN_PASSWORD:changeme}
+  cookie:
+    name: GES2_VISITOR_ID
+    secure: ${GES2_COOKIE_SECURE:false}
+    same-site: Lax
+    max-age-seconds: 31536000
+  seed:
+    enabled: true
+
 logging:
   level:
     root: INFO
