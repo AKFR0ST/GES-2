@@ -3,3 +3,5 @@ databaseChangeLog:
       file: db/changelog/changes/001-app-meta.yaml
   - include:
       file: db/changelog/changes/002-visitor-core.yaml
+  - include:
+      file: db/changelog/changes/003-visits-import.yaml

@@ -1,0 +1,11 @@
+{
+  "emulator": true,
+  "label": "DEMO research calibration — not a live survey feed",
+  "source": "demo-research-emulator",
+  "period": "2026-11",
+  "params": {
+    "entranceOverlapFactor": 1.0,
+    "note": "Aggregate calibration only. Do not turn into personal events."
+  },
+  "personalEvents": false
+}

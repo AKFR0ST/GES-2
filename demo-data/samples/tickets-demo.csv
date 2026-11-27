@@ -1,0 +1,4 @@
+external_ticket_id,event_id,status,occurred_at,visitor_ref
+DEMO-T-REG-1,demo-evt-placeholder,REGISTERED,2026-11-27T09:00:00Z,
+DEMO-T-PUR-1,demo-evt-placeholder,PURCHASED,2026-11-27T10:00:00Z,
+DEMO-T-VAL-UNLINKED,demo-evt-placeholder,VALIDATED,2026-11-27T11:00:00Z,

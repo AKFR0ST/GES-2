@@ -106,6 +106,12 @@ export function CanvasPage() {
               <li>Дата (Москва): {formatDateRu(frame.date)}</li>
               <li>Наблюдаемые действия: {frame.interactions}</li>
               <li>Наблюдаемые профили: {frame.observedProfiles}</li>
+              {frame.estimatedTotalVisits != null ? (
+                <li>
+                  Входы по счётчику (отдельно): {frame.estimatedTotalVisits} — не сумма с
+                  цифровыми визитами и билетами
+                </li>
+              ) : null}
               {artificial ? (
                 <li>
                   <span className="canvas-badge">Демо · искусственные данные</span>

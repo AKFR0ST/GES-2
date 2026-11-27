@@ -79,6 +79,10 @@ public class Activity {
     return visitId;
   }
 
+  public void setVisitId(UUID visitId) {
+    this.visitId = visitId;
+  }
+
   public ActivityType getType() {
     return type;
   }

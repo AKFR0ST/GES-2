@@ -20,6 +20,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import ru.ges2.portrait.repository.ActivityRepository;
+import ru.ges2.portrait.repository.SensorReadingRepository;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -28,12 +29,14 @@ class CanvasApiIntegrationTest {
 
   @Autowired private MockMvc mockMvc;
   @Autowired private ActivityRepository activityRepository;
+  @Autowired private SensorReadingRepository sensorReadingRepository;
 
   private final ObjectMapper objectMapper = new ObjectMapper();
 
   @BeforeEach
   void clearActivities() {
     activityRepository.deleteAll();
+    sensorReadingRepository.deleteAll();
   }
 
   @Test

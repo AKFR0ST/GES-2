@@ -50,7 +50,7 @@ export function PortraitPage() {
           <h2>Статистика</h2>
           <p>
             seed={stats.seed} · interactions={stats.interactions} · visits={stats.visits}{' '}
-            (подтверждённые визиты — Stage 5)
+            (наблюдаемые визиты профиля; не сумма со счётчиками)
           </p>
           <ul className="simple-list">
             {Object.entries(stats.countsByCategory).map(([category, count]) => (

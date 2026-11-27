@@ -38,7 +38,8 @@ public class SecurityConfig {
                         "/api/canvas",
                         "/api/canvas/**")
                     .permitAll()
-                    .requestMatchers("/api/visitor/**", "/api/consents", "/api/activities")
+                    .requestMatchers(
+                        "/api/visitor/**", "/api/consents", "/api/activities", "/api/visits/**")
                     .permitAll()
                     .requestMatchers("/api/v3/api-docs/**", "/api/swagger-ui/**", "/api/swagger-ui.html")
                     .permitAll()

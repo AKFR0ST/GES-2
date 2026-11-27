@@ -18,6 +18,7 @@ import ru.ges2.portrait.entity.CulturalEvent;
 import ru.ges2.portrait.entity.Visitor;
 import ru.ges2.portrait.repository.ActivityRepository;
 import ru.ges2.portrait.repository.CulturalEventRepository;
+import ru.ges2.portrait.repository.VisitRepository;
 
 @Service
 public class VisitorStatsService {
@@ -25,14 +26,17 @@ public class VisitorStatsService {
   private final VisitorService visitorService;
   private final ActivityRepository activityRepository;
   private final CulturalEventRepository eventRepository;
+  private final VisitRepository visitRepository;
 
   public VisitorStatsService(
       VisitorService visitorService,
       ActivityRepository activityRepository,
-      CulturalEventRepository eventRepository) {
+      CulturalEventRepository eventRepository,
+      VisitRepository visitRepository) {
     this.visitorService = visitorService;
     this.activityRepository = activityRepository;
     this.eventRepository = eventRepository;
+    this.visitRepository = visitRepository;
   }
 
   @Transactional(readOnly = true)
@@ -80,13 +84,16 @@ public class VisitorStatsService {
           .ifPresent(category -> countsByCategory.merge(category.name(), 1, Integer::sum));
     }
 
+    // Observed visits (one per Moscow day) — separate from counter entrances / tickets.
+    int visits = (int) visitRepository.countByVisitorId(visitor.getId());
+
     return new VisitorStatsResponse(
         seed,
         interactions,
         countsByCategory,
         countsByAction,
         List.copyOf(favorites),
-        0,
+        visits,
         ActionWeights.all());
   }
 

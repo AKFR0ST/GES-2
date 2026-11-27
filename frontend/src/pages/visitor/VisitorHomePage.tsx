@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import demoRoutes from '../../data/demoRoutes.json'
 import { Portrait } from '../../portrait/Portrait'
@@ -19,17 +20,26 @@ function isTodayMoscow(iso: string): boolean {
   return fmt.format(new Date(iso)) === fmt.format(new Date())
 }
 
+type GeoOffer = 'idle' | 'offer-voluntary' | 'need-geo-consent'
+
 export function VisitorHomePage() {
   const {
     visitor,
     events,
+    stats,
     portraitInput,
     saving,
     activate,
     setPersonalization,
+    setGeolocationConsent,
     saveAction,
+    checkIn,
+    checkOut,
     canRecord,
   } = useVisitor()
+
+  const [geoOffer, setGeoOffer] = useState<GeoOffer>('idle')
+  const [geoHint, setGeoHint] = useState<string | null>(null)
 
   const todayEvents = events
     .filter((event) => {
@@ -54,6 +64,79 @@ export function VisitorHomePage() {
       properties: { routeId, durationMin, demo: true },
       successMessage: `Выбран демо-маршрут ${durationMin} мин`,
     })
+  }
+
+  async function onImAtGes2() {
+    setGeoHint(null)
+    setGeoOffer('idle')
+    if (!canRecord) {
+      setGeoHint('Сначала сохраните портрет — без профиля визит не записывается.')
+      return
+    }
+    if (!visitor?.consents.GEOLOCATION) {
+      setGeoOffer('need-geo-consent')
+      setGeoHint(
+        'Геолокация запрашивается только по нажатию «Я в ГЭС-2» и не в фоне. Можно отказаться и отметить визит добровольно.',
+      )
+      return
+    }
+    await requestGeoAndCheckIn()
+  }
+
+  async function requestGeoAndCheckIn() {
+    if (!navigator.geolocation) {
+      setGeoOffer('offer-voluntary')
+      setGeoHint('Геолокация недоступна в этом браузере. Можно отметить визит добровольно (ниже доказательность).')
+      return
+    }
+    if (!window.isSecureContext && window.location.hostname !== 'localhost') {
+      setGeoOffer('offer-voluntary')
+      setGeoHint('Без HTTPS браузер не отдаёт координаты. Можно отметить визит добровольно.')
+      return
+    }
+
+    setGeoHint('Запрос разовой геопозиции…')
+    await new Promise<void>((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          void (async () => {
+            const result = await checkIn({
+              latitude: pos.coords.latitude,
+              longitude: pos.coords.longitude,
+              accuracyMeters: pos.coords.accuracy,
+            })
+            if (!result) {
+              setGeoOffer('offer-voluntary')
+              setGeoHint(
+                'Геопроверка не подтвердила присутствие (неточно / вне радиуса / отказ API). Координаты не сохраняются. Можно отметить визит добровольно.',
+              )
+            } else {
+              setGeoOffer('idle')
+              setGeoHint(null)
+            }
+            resolve()
+          })()
+        },
+        (err) => {
+          setGeoOffer('offer-voluntary')
+          const reason =
+            err.code === err.PERMISSION_DENIED
+              ? 'Доступ к геолокации запрещён — приложение продолжает работать.'
+              : err.code === err.TIMEOUT
+                ? 'Таймаут геолокации.'
+                : 'Геолокация недоступна или неточна.'
+          setGeoHint(`${reason} Можно отметить визит добровольно (ниже доказательность).`)
+          resolve()
+        },
+        { enableHighAccuracy: true, timeout: 12_000, maximumAge: 0 },
+      )
+    })
+  }
+
+  async function grantGeoAndRetry() {
+    await setGeolocationConsent(true)
+    setGeoOffer('idle')
+    await requestGeoAndCheckIn()
   }
 
   return (
@@ -145,6 +228,78 @@ export function VisitorHomePage() {
         <Link className="text-link" to="/app/events">
           Вся афиша
         </Link>
+      </section>
+
+      <section className="section" aria-labelledby="checkin-heading">
+        <h2 id="checkin-heading">Наблюдаемый визит</h2>
+        <p className="muted">
+          Один профиль = один наблюдаемый визит за календарный день (Москва). GPS не равен билету;
+          повторный check-in не увеличивает счётчик. Счётчики входов и билеты — отдельные метрики.
+        </p>
+        {stats && canRecord ? (
+          <p>
+            Наблюдаемых визитов в профиле: <strong>{stats.visits}</strong>
+          </p>
+        ) : null}
+        <div className="actions">
+          <button
+            type="button"
+            className="btn btn-large"
+            disabled={saving}
+            onClick={() => void onImAtGes2()}
+          >
+            Я в ГЭС-2
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={saving || !canRecord}
+            onClick={() => void checkOut()}
+          >
+            Отметить уход
+          </button>
+        </div>
+        {geoHint ? <p className="muted">{geoHint}</p> : null}
+        {geoOffer === 'need-geo-consent' ? (
+          <div className="actions">
+            <button
+              type="button"
+              className="btn"
+              disabled={saving}
+              onClick={() => void grantGeoAndRetry()}
+            >
+              Разрешить разовую геолокацию
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={saving}
+              onClick={() => {
+                setGeoOffer('offer-voluntary')
+                setGeoHint('Добровольная отметка без GPS (ниже доказательность).')
+              }}
+            >
+              Без геолокации
+            </button>
+          </div>
+        ) : null}
+        {geoOffer === 'offer-voluntary' ? (
+          <button
+            type="button"
+            className="btn"
+            disabled={saving || !canRecord}
+            onClick={() =>
+              void checkIn({ voluntary: true }).then((result) => {
+                if (result) {
+                  setGeoOffer('idle')
+                  setGeoHint(null)
+                }
+              })
+            }
+          >
+            Добровольный check-in без GPS
+          </button>
+        ) : null}
       </section>
 
       <section className="section" aria-labelledby="purpose-heading">

@@ -1,0 +1,204 @@
+databaseChangeLog:
+  - changeSet:
+      id: 003-visits
+      author: stage5
+      changes:
+        - createTable:
+            tableName: visits
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: visitor_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: visit_date
+                  type: date
+                  constraints:
+                    nullable: false
+              - column:
+                  name: started_at
+                  type: timestamptz
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ended_at
+                  type: timestamptz
+                  constraints:
+                    nullable: true
+              - column:
+                  name: purpose
+                  type: varchar(64)
+                  constraints:
+                    nullable: true
+              - column:
+                  name: evidence
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: visits
+            baseColumnNames: visitor_id
+            referencedTableName: visitors
+            referencedColumnNames: id
+            constraintName: fk_visits_visitor
+            onDelete: CASCADE
+        - addUniqueConstraint:
+            tableName: visits
+            columnNames: visitor_id, visit_date
+            constraintName: uq_visits_visitor_date
+        - createIndex:
+            tableName: visits
+            indexName: idx_visits_visit_date
+            columns:
+              - column:
+                  name: visit_date
+
+  - changeSet:
+      id: 003-sensor-readings
+      author: stage5
+      changes:
+        - createTable:
+            tableName: sensor_readings
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: source
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: external_id
+                  type: varchar(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: interval_start
+                  type: timestamptz
+                  constraints:
+                    nullable: false
+              - column:
+                  name: interval_end
+                  type: timestamptz
+                  constraints:
+                    nullable: false
+              - column:
+                  name: entrances
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: exits
+                  type: int
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: sensor_readings
+            columnNames: source, external_id
+            constraintName: uq_sensor_readings_source_external
+        - createIndex:
+            tableName: sensor_readings
+            indexName: idx_sensor_readings_interval
+            columns:
+              - column:
+                  name: interval_start
+              - column:
+                  name: interval_end
+
+  - changeSet:
+      id: 003-ticket-records
+      author: stage5
+      changes:
+        - createTable:
+            tableName: ticket_records
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: source
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: external_ticket_id
+                  type: varchar(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: event_id
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: occurred_at
+                  type: timestamptz
+                  constraints:
+                    nullable: false
+              - column:
+                  name: visitor_id
+                  type: uuid
+                  constraints:
+                    nullable: true
+        - addUniqueConstraint:
+            tableName: ticket_records
+            columnNames: source, external_ticket_id
+            constraintName: uq_ticket_records_source_external
+        - addForeignKeyConstraint:
+            baseTableName: ticket_records
+            baseColumnNames: visitor_id
+            referencedTableName: visitors
+            referencedColumnNames: id
+            constraintName: fk_ticket_records_visitor
+            onDelete: SET NULL
+        - createIndex:
+            tableName: ticket_records
+            indexName: idx_ticket_records_event_status
+            columns:
+              - column:
+                  name: event_id
+              - column:
+                  name: status
+
+  - changeSet:
+      id: 003-activities-visit-fk
+      author: stage5
+      changes:
+        - addForeignKeyConstraint:
+            baseTableName: activities
+            baseColumnNames: visit_id
+            referencedTableName: visits
+            referencedColumnNames: id
+            constraintName: fk_activities_visit
+            onDelete: SET NULL
+
+  - changeSet:
+      id: 003-schema-stage
+      author: stage5
+      changes:
+        - update:
+            tableName: app_meta
+            columns:
+              - column:
+                  name: meta_value
+                  value: "5"
+            where: meta_key = 'schema_stage'
