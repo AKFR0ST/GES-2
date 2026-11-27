@@ -11,7 +11,10 @@ All marketer KPIs come from PostgreSQL aggregates for a Moscow calendar period (
 
 | Field | Definition | Denominator / notes |
 |-------|------------|---------------------|
-| Raw counter entrances | `SUM(entrances)` of sensor intervals overlapping the period | **Not** unique people; intervals assumed non-overlapping per source |
+| Raw counter entrances | `SUM(entrances)` of sensor intervals overlapping the period | **Not** unique people |
+| Overlaps (same source) | New/updated overlapping intervals are **rejected** on import; legacy overlaps set `intervalOverlapDetected` and a quality caveat | Do not treat raw sum as clean unique entries |
+| Multi-source | Sources are summed but **not** auto-merged as alternate measures of the same entrance | Warning on import when &gt;1 source |
+| Day attribution | Analytics day series **and** canvas daily entrances attribute to the Moscow day of interval **start** (avoids multi-day double-count) | Multi-day intervals are not split |
 | Missed-entry share `p` | From research calibration JSON when present | Demo file may set undercount `p` |
 | Corrected estimate | Only if error nature is **undercount-only** and `0 ≤ p < 1`: `raw / (1 - p)` | Other natures → no formula |
 | Sensitivity low/high | `raw/(1-pMax)` and `raw/(1-pMin)` when bounds exist | **Not** a confidence interval |
@@ -38,10 +41,12 @@ All marketer KPIs come from PostgreSQL aggregates for a Moscow calendar period (
 
 ## Goals / JTBD
 
-- Primary purpose bound to the visit (confirmed at check-in / seeded purpose).
-- Empty purpose → **UNKNOWN**.
+- Primary purpose bound to the visit only with explicit check-in confirmation (`confirmPurpose=true`).
+- `PURPOSE_SELECTED` activities are **intent / digital interest**, not physical visit goals — do not present that sample as whole-audience JTBD.
+- Empty / skipped purpose → **UNKNOWN**.
 - Family composition is not a goal.
 - Demo vocabulary (`ART`, `LEISURE`, `WORK`, `SOCIAL`, `EVENT`, `OTHER`, `UNKNOWN`) until case-owner data — API `demoVocabulary=true`.
+- Denominator for goal distribution = observed visits in period (not digital purpose clicks).
 
 ## Tickets
 
@@ -51,6 +56,19 @@ Per `event_id`: REGISTERED / PURCHASED / VALIDATED / CANCELLED. Registration/pur
 
 Event views, artwork scans, QR-attributed views = digital interest / interactions, **not** zone load or physical presence.
 
+### Activity inflation caps (Stage 9)
+
+| Signal | Meaningful contribution rule |
+|--------|------------------------------|
+| EVENT_VIEWED | At most once per visitor+event per ~15 min window |
+| EVENT_FAVORITED | Current membership state (personal stats + canvas day); toggle loops do not stack |
+| EVENT_REGISTERED / PURCHASE_INTENT | At most one demo row per profile+event |
+| ARTWORK_SCANNED | At most once per Moscow day per artwork |
+| PURPOSE_SELECTED / ROUTE_SELECTED | On change (same value within window → duplicate) |
+| EVENT_ATTENDED | Server/ticket only; dedupe by ticket source+external id |
+
+Weights hierarchy for ranking: VIEW 1 &lt; FAVORITE 2 &lt; REGISTER/PURCHASE 3 &lt; ATTENDED 5.
+
 ## Dwell
 
 Average of (ended_at − started_at) only when sample size ≥ `GES2_DWELL_MIN_SAMPLE` (default 5). Else unavailable.
@@ -59,7 +77,8 @@ Average of (ended_at − started_at) only when sample size ≥ `GES2_DWELL_MIN_S
 
 - Segment size = unique observed profiles with that goal (overlap across goals possible).
 - CRM-reachable = voluntary email + active MARKETING consent (counted separately).
-- Recommendations: top current catalog events from interest signals; sparse data → honest general picks, not invented personalization.
+- Marketer `GET /api/recommendations`: global recent activity ranking (Basic auth).
+- Visitor `GET /api/visitor/recommendations`: cookie-scoped; sparse/guest/no PERSONALIZATION → non-personalized current lineup with honest Russian reasons.
 
 ## CRM CSV
 

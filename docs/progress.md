@@ -1,82 +1,62 @@
-# Progress — Stage 8 (defense prep) + VPS packaging
+# Progress — Stage 9 (bug fixes & UX polish)
 
-## P0 readiness (must for defense)
-
-| Item | Status |
-|------|--------|
-| FE/BE build + unit/integration tests | Pass when re-run on packaging PR (`./mvnw test`, `npm test`, `npm run build`) |
-| Demo profile + ARTIFICIAL canvas label | Ready (`SPRING_PROFILES_ACTIVE=demo`) |
-| Reproducible multi-day scenario (14d default, 7–30 clamp) | Ready — `ArtificialScenarioSeeder` |
-| Marketer dashboard gated (Basic) | Ready — no public KPI leak |
-| Visits / import / CRM / recommendations | Ready from Stages 5–6 |
-| Cookie SameSite=Lax + Secure flag when HTTPS | Ready via `GES2_COOKIE_SECURE` |
-| Same-origin mutation filter for cookie POSTs | Ready |
-| Docs: demo script, metrics, E2E checklist, README | Ready |
-| Honest “not production / not certified” wording | Ready |
-| VPS packaging (compose/nginx/Actions/docs) | Ready in repo |
-| Live VPS HTTPS (`ges2.95-56-251-100.sslip.io`) | Configured on host (Certbot + `GES2_COOKIE_SECURE=true`); see `docs/deployment.md` |
-
-## P1 (nice for defense)
+## P0 readiness
 
 | Item | Status |
 |------|--------|
-| Live `docker compose up --build` + API smoke | **Blocker in this VM** — Docker CLI absent |
-| Phone layout on real 360/390/430 devices | CSS breakpoints added; device not verified here |
-| Live GigaChat | Optional; templates without key |
-| Achievements (Stage 7 D) | Not shipped (not approved) |
-| Figma / PDF / video | Team-owned — not created in this stage |
-| Live VPS HTTPS | Done on host (sslip.io + Certbot); CI `VPS_*` secrets still optional for automated deploys |
+| BUG-01 Purpose bound on check-in | Fixed on `fix/stage-9-ux-polish` |
+| BUG-02 Portrait layered actions | Fixed |
+| BUG-03 Visitor recommendations API + «Для вас» | Fixed |
+| BUG-04 EVENT_ATTENDED weights / category / popular | Fixed |
+| BUG-05 CRM contact UI + `PUT /api/visitor/contact` | Fixed |
+| BUG-06 Canvas saturation mutations | Fixed |
+| UX-01 Visitor RU localization / home order | Fixed |
+| BUG-07 Activity semantic dedupe | Fixed |
+| BUG-08 Counter overlap reject + day attribution | Fixed |
+| FE/BE tests + build | Pass (`./mvnw test` 60; `npm test` 22; `npm run build`) |
+| Docs: stage-9-bug-fixes, metrics, e2e, demo, README | Updated |
+| VPS deploy / merge | **Not done** — awaiting permission |
+
+## P1
+
+| Item | Status |
+|------|--------|
+| Live docker compose smoke | **Blocker in agent VM** — Docker CLI absent |
+| Two real browser profiles E2E | API covered; manual UI pending redeploy |
+| Phone 360/390/430 device check | CSS kept; device not verified here |
 
 ## Done this stage
 
-- Fix: visitor `/app` on bare-IP HTTP — `crypto.randomUUID` polyfill (`frontend/src/utils/uuid.ts`) for insecure contexts
-- Artificial multi-day scenario seed (8 profiles: goals, repeats, UNKNOWN, `@example.invalid`, sensors, tickets)
-- Safe local reload: `scripts/reload-demo-data.sh` + `GES2_DEMO_FORCE_RESEED` (no public reset API)
-- Sample CSVs `sensors-14d.csv` / `tickets-14d.csv`; samples use real demo event ids
-- Layout tweaks for 360/390/430 + desktop/projection; empty-period + DEMO banners on dashboard
-- Docs: `docs/demo-script.md`, `docs/metrics.md`, `docs/e2e-checklist.md`, README Stage 8
-- **VPS packaging:** `docker-compose.vps.yml`, `.env.vps.example`, `deploy/nginx/ges2.conf`, `docs/deployment.md`, `.github/workflows/deploy.yml`; backend image healthcheck curl; README + progress updated; old `docker-compose.vps.example.yml` removed
-
-## Changed files (high level)
-
-- Backend: `ArtificialScenarioSeeder`, `Ges2Properties.Seed` scenario flags, AppMeta setter, delete helpers, test; Dockerfile curl for healthchecks
-- Frontend: responsive CSS, dashboard DEMO/empty-period UX
-- `demo-data/samples/*`, `scripts/reload-demo-data.sh`, docs/*, README, `.env.example`
-- VPS: `docker-compose.vps.yml`, `.env.vps.example`, `deploy/nginx/ges2.conf`, `docs/deployment.md`, `.github/workflows/deploy.yml`, `.gitignore`
+- Purpose confirm on geo/voluntary check-in; highlight + «Не хочу указывать»
+- Layered portrait generator + action-only tests
+- `GET /api/visitor/recommendations`; marketer path unchanged
+- ActionWeights hierarchy with EVENT_ATTENDED=5; ticket-id attendance dedupe
+- Portrait CRM contact block; atomic contact+consent API
+- Canvas revision mutations at saturation; sensor-only ambient
+- Visitor UI Russian labels; home section order
+- Activity inflation caps; canvas favorite current-state
+- Sensor overlap rejection; canvas day start attribution
+- Regression: `Stage9BugFixesIntegrationTest`, portrait/canvas unit tests
 
 ## Run / check commands
 
 ```bash
 cd backend && ./mvnw test
-cd frontend && npm install && npm test && npm run build
-cp .env.example .env
-# preferred local defense stack:
-SPRING_PROFILES_ACTIVE=demo docker compose up --build
-./scripts/reload-demo-data.sh --yes   # local wipe+reseed only
-# VPS (on server — see docs/deployment.md):
-# docker compose -f docker-compose.vps.yml --env-file .env.vps up -d --build
+cd frontend && npm ci && npm test && npm run build
+# after human redeploy only:
+# curl -s https://ges2…/api/health
 ```
 
 ## Checks actually run (this agent)
 
-- `./mvnw test` / `npm test` / `npm run build` — re-run on packaging changes (see PR checks)
-- `docker compose` (local or VPS) — **not run** (Docker unavailable in agent VM)
-- SSH to `95.56.251.100` — **not run** → do **not** claim VPS live
-- Real-device layout / two-browser / geo — **not verified on device**
+- `./mvnw test` — 60 pass
+- `npm test` — 22 pass; `npm run build` — OK
+- `docker compose` — **not run**
+- Live VPS — **not touched** (no deploy)
 
-## Limits (say in defense)
+## Limits
 
-- Prototype, not production; no legal certification claim
-- Demo/ARTIFICIAL data ≠ live GES-2 feeds or real people
-- 1 observed digital visit per profile per Moscow day
-- Counters ≠ unique people; do not sum counters+tickets+digital
-- Demo geofence is configurable fiction until survey
-- GPS coords never stored/logged; voluntary check-in is weaker evidence
-- Unique physical visitors need justified frequency — else unavailable
-- Prefer HTTPS name over bare-IP HTTP; mobile geo still needs device check
-
-## Open blockers / questions
-
-1. **Docker absent** in agent VM — compose smoke deferred
-2. **CI `VPS_*` secrets / deploy key** — optional for automated pull+rebuild; HTTPS live independently
-3. Whether jury Wi‑Fi / mobile browsers allow geo / Web Share over the sslip HTTPS name
+- Prototype; demo ≠ live GES-2
+- Purpose without check-in ≠ observed visit
+- Email unverified; no mail send
+- Catalog has no `endsAt` — recommendations use `startsAt >= now`
