@@ -9,7 +9,6 @@
     "missedEntrySharePMin": 0.05,
     "missedEntrySharePMax": 0.15,
     "errorNature": "undercount",
-    "avgVisitFrequency": null,
     "note": "Aggregate calibration only. Demo undercount p — mark corrections as DEMO. Do not turn into personal events."
   },
   "personalEvents": false
