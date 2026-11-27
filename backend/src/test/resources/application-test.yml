@@ -20,3 +20,7 @@ ges2:
     secure: false
   seed:
     enabled: true
+  canvas:
+    artificial-data: true
+    demo-small-group-threshold: 1
+    small-group-threshold: 5

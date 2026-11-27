@@ -39,6 +39,20 @@ export type VisitorStats = {
   actionWeights: Record<string, number>
 }
 
+/** Public collective-canvas aggregates — no visitor ids or per-user events. */
+export type CanvasAggregate = {
+  date: string
+  seed: number
+  revision: string
+  observedProfiles: number
+  interactions: number
+  countsByCategory: Record<string, number>
+  countsByAction: Record<string, number>
+  estimatedTotalVisits: number | null
+  dataMode: 'OBSERVED' | 'ARTIFICIAL' | string
+  suppressionThreshold: number
+}
+
 async function parseJson<T>(response: Response): Promise<T> {
   if (!response.ok) {
     let message = response.statusText
@@ -117,6 +131,12 @@ export async function recordActivity(input: {
 
 export async function getVisitorStats(): Promise<VisitorStats> {
   const response = await fetch('/api/visitor/stats', { credentials: 'include' })
+  return parseJson(response)
+}
+
+export async function getCanvasAggregate(date?: string): Promise<CanvasAggregate> {
+  const query = date ? `?date=${encodeURIComponent(date)}` : ''
+  const response = await fetch(`/api/canvas${query}`, { credentials: 'include' })
   return parseJson(response)
 }
 

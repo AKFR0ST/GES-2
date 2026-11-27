@@ -1,4 +1,5 @@
 # Demo profile: synthetic catalog seed (relative dates). Not real GES-2 programme data.
+# Canvas responses are labeled ARTIFICIAL with a lower small-group threshold for the contest.
 spring:
   jpa:
     show-sql: false
@@ -8,6 +9,10 @@ ges2:
     enabled: true
   cookie:
     secure: ${GES2_COOKIE_SECURE:false}
+  canvas:
+    artificial-data: true
+    demo-small-group-threshold: 1
+    small-group-threshold: 5
 
 logging:
   level:
