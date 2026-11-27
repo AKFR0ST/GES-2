@@ -1,9 +1,15 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { VisitorNav } from './components/VisitorNav'
-import { AppPage } from './pages/AppPage'
 import { CanvasPage } from './pages/CanvasPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { HomePage } from './pages/HomePage'
+import { AppLayout } from './pages/visitor/AppLayout'
+import { ArtworkPage } from './pages/visitor/ArtworkPage'
+import { EventDetailPage } from './pages/visitor/EventDetailPage'
+import { EventsPage } from './pages/visitor/EventsPage'
+import { FavoritesPage } from './pages/visitor/FavoritesPage'
+import { PortraitPage } from './pages/visitor/PortraitPage'
+import { VisitorHomePage } from './pages/visitor/VisitorHomePage'
 
 export default function App() {
   return (
@@ -15,7 +21,14 @@ export default function App() {
       <main className="site-main">
         <Routes>
           <Route path="/" element={<HomePage />} />
-          <Route path="/app" element={<AppPage />} />
+          <Route path="/app" element={<AppLayout />}>
+            <Route index element={<VisitorHomePage />} />
+            <Route path="events" element={<EventsPage />} />
+            <Route path="events/:id" element={<EventDetailPage />} />
+            <Route path="artworks/:id" element={<ArtworkPage />} />
+            <Route path="portrait" element={<PortraitPage />} />
+            <Route path="favorites" element={<FavoritesPage />} />
+          </Route>
           <Route path="/canvas" element={<CanvasPage />} />
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />

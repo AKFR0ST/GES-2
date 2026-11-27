@@ -1,0 +1,36 @@
+.portrait {
+  margin: 0;
+  width: 100%;
+  max-width: 360px;
+}
+
+.portrait-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid #000;
+  background: #fff;
+}
+
+.portrait-el {
+  vector-effect: non-scaling-stroke;
+}
+
+.portrait-el-enter {
+  animation: portrait-fade-in 0.7s ease-out;
+}
+
+@keyframes portrait-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portrait-el-enter {
+    animation: none;
+  }
+}

@@ -8,7 +8,7 @@ const links = [
 
 export function VisitorNav() {
   return (
-    <nav className="visitor-nav" aria-label="Visitor areas">
+    <nav className="visitor-nav" aria-label="Основные разделы">
       {links.map((link) => (
         <NavLink
           key={link.to}
