@@ -33,7 +33,8 @@ export type CanvasRules = {
 export const canvasRules: CanvasRules = {
   size: 720,
   margin: 48,
-  densityCap: 64,
+  // Practical cap at/under sum of per-category maxes so saturation mutations can fire.
+  densityCap: 48,
   stroke: { thin: 1.2, medium: 1.8, thick: 2.6 },
   palette: { fg: '#000000', bg: '#ffffff' },
   opacityFloor: 0.35,
@@ -52,6 +53,7 @@ export const canvasRules: CanvasRules = {
     EVENT_FAVORITED: 0.2,
     EVENT_REGISTERED: 0.28,
     EVENT_PURCHASE_INTENT: 0.28,
+    EVENT_ATTENDED: 0.55,
     ARTWORK_VIEWED: 0.1,
     ARTWORK_SCANNED: 0.35,
     PURPOSE_SELECTED: 0.15,

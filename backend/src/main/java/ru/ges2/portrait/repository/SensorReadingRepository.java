@@ -13,10 +13,14 @@ public interface SensorReadingRepository extends JpaRepository<SensorReading, UU
 
   Optional<SensorReading> findBySourceAndExternalId(String source, String externalId);
 
+  /**
+   * Sum entrances whose interval <em>starts</em> in the Moscow day window. Aligns canvas with
+   * analytics day series so multi-day intervals are not double-counted across days.
+   */
   @Query(
       """
       select coalesce(sum(s.entrances), 0) from SensorReading s
-      where s.intervalStart < :dayEnd and s.intervalEnd > :dayStart
+      where s.intervalStart >= :dayStart and s.intervalStart < :dayEnd
       """)
   long sumEntrancesOverlappingDay(
       @Param("dayStart") Instant dayStart, @Param("dayEnd") Instant dayEnd);

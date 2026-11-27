@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { generateCanvas, type CanvasInput } from './canvasGenerator'
+import { canvasRules } from './canvasRules'
 
 const base: CanvasInput = {
   seed: 0x47455332,
@@ -82,6 +83,40 @@ describe('generateCanvas', () => {
       countsByAction: { EVENT_VIEWED: 500 },
       estimatedTotalVisits: 200,
     })
-    expect(scene.elements.length).toBeLessThanOrEqual(64)
+    expect(scene.elements.length).toBeLessThanOrEqual(canvasRules.densityCap)
+    expect(scene.saturated).toBe(true)
+  })
+
+  it('sensor counters alone produce a non-empty canvas', () => {
+    const scene = generateCanvas({
+      ...base,
+      interactions: 0,
+      estimatedTotalVisits: 120,
+    })
+    expect(scene.elements.length).toBeGreaterThan(2)
+    expect(scene.elements.some((el) => el.id.startsWith('c-sensor-'))).toBe(true)
+  })
+
+  it('at saturation mutates on revision without reshuffling ids every poll', () => {
+    const heavy = {
+      ...base,
+      interactions: 500,
+      observedProfiles: 80,
+      countsByCategory: {
+        EXHIBITION: 100,
+        PERFORMANCE: 100,
+        GAME: 100,
+        WORKSHOP: 100,
+        MEDIATOR_TOUR: 100,
+      },
+      countsByAction: { EVENT_VIEWED: 500, EVENT_ATTENDED: 20 },
+      estimatedTotalVisits: 200,
+    }
+    const a = generateCanvas({ ...heavy, revision: 'rev-a' })
+    const b = generateCanvas({ ...heavy, revision: 'rev-a' })
+    const c = generateCanvas({ ...heavy, revision: 'rev-b' })
+    expect(a).toEqual(b)
+    expect(a.elements.map((el) => el.id)).toEqual(c.elements.map((el) => el.id))
+    expect(a.elements).not.toEqual(c.elements)
   })
 })

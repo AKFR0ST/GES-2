@@ -18,6 +18,7 @@ function toInput(data: CanvasAggregate): CanvasInput {
     countsByCategory: data.countsByCategory ?? {},
     countsByAction: data.countsByAction ?? {},
     estimatedTotalVisits: data.estimatedTotalVisits,
+    revision: data.revision,
   }
 }
 

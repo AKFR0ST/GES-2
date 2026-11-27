@@ -41,14 +41,19 @@ public class SensorImportService {
             ? sourceOverride.trim()
             : properties.getImportConfig().getDefaultSensorSource();
     List<String> errors = new ArrayList<>();
+    List<String> warnings = new ArrayList<>();
     int accepted = 0;
     int updated = 0;
     int unchanged = 0;
 
     List<String[]> rows = parseCsv(csv, errors);
     if (rows.isEmpty() && !errors.isEmpty()) {
-      return new ImportResultResponse("sensors", source, 0, 0, 0, List.copyOf(errors));
+      return new ImportResultResponse(
+          "sensors", source, 0, 0, 0, List.copyOf(errors), List.copyOf(warnings));
     }
+
+    // Track intervals accepted in this batch for same-batch overlap detection.
+    List<PendingInterval> batch = new ArrayList<>();
 
     int lineNo = 1; // header consumed
     for (String[] cols : rows) {
@@ -92,8 +97,26 @@ public class SensorImportService {
       Optional<SensorReading> existing =
           sensorReadingRepository.findBySourceAndExternalId(source, externalId);
       if (existing.isEmpty()) {
+        // Same-source overlap with already-stored intervals → reject new key (avoid double sum).
+        if (overlapsExisting(source, externalId, start, end)) {
+          errors.add(
+              "line "
+                  + lineNo
+                  + ": interval overlaps an existing interval for source "
+                  + source
+                  + " — not imported (would double-count entrances)");
+          continue;
+        }
+        if (overlapsBatch(batch, start, end)) {
+          errors.add(
+              "line "
+                  + lineNo
+                  + ": interval overlaps another row in this file for the same source — not imported");
+          continue;
+        }
         sensorReadingRepository.save(
             new SensorReading(UUID.randomUUID(), source, externalId, start, end, entrances, exits));
+        batch.add(new PendingInterval(externalId, start, end));
         accepted++;
       } else {
         SensorReading reading = existing.get();
@@ -105,6 +128,15 @@ public class SensorImportService {
         if (same) {
           unchanged++;
         } else {
+          if (overlapsExisting(source, externalId, start, end)) {
+            errors.add(
+                "line "
+                    + lineNo
+                    + ": updated interval would overlap another interval for source "
+                    + source
+                    + " — not applied");
+            continue;
+          }
           reading.setIntervalStart(start);
           reading.setIntervalEnd(end);
           reading.setEntrances(entrances);
@@ -115,9 +147,73 @@ public class SensorImportService {
       }
     }
 
+    // Cross-source note: alternate measures of the same entrance are not auto-deduped.
+    List<String> sources = sensorReadingRepository.findDistinctSources();
+    if (sources.size() > 1) {
+      warnings.add(
+          "Multiple counter sources present ("
+              + String.join(", ", sources)
+              + "). Analytics sums sources separately labeled — do not treat as unique people; alternate measures of the same entrance are not auto-merged.");
+    }
+    List<SensorReading> after = sensorReadingRepository.findBySourceOrderByIntervalStartAsc(source);
+    if (hasOverlap(after)) {
+      warnings.add(
+          "Source "
+              + source
+              + " still has overlapping intervals (legacy rows). Raw sum flagged; treat with caution.");
+    }
+
     return new ImportResultResponse(
-        "sensors", source, accepted, updated, unchanged, List.copyOf(errors));
+        "sensors",
+        source,
+        accepted,
+        updated,
+        unchanged,
+        List.copyOf(errors),
+        List.copyOf(warnings));
   }
+
+  private boolean overlapsExisting(
+      String source, String excludeExternalId, Instant start, Instant end) {
+    List<SensorReading> existing = sensorReadingRepository.findBySourceOrderByIntervalStartAsc(source);
+    for (SensorReading reading : existing) {
+      if (reading.getExternalId().equals(excludeExternalId)) {
+        continue;
+      }
+      if (intervalsOverlap(start, end, reading.getIntervalStart(), reading.getIntervalEnd())) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static boolean overlapsBatch(List<PendingInterval> batch, Instant start, Instant end) {
+    for (PendingInterval pending : batch) {
+      if (intervalsOverlap(start, end, pending.start(), pending.end())) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static boolean intervalsOverlap(Instant aStart, Instant aEnd, Instant bStart, Instant bEnd) {
+    return aStart.isBefore(bEnd) && bStart.isBefore(aEnd);
+  }
+
+  static boolean hasOverlap(List<SensorReading> ordered) {
+    Instant prevEnd = null;
+    for (SensorReading reading : ordered) {
+      if (prevEnd != null && reading.getIntervalStart().isBefore(prevEnd)) {
+        return true;
+      }
+      if (prevEnd == null || reading.getIntervalEnd().isAfter(prevEnd)) {
+        prevEnd = reading.getIntervalEnd();
+      }
+    }
+    return false;
+  }
+
+  private record PendingInterval(String externalId, Instant start, Instant end) {}
 
   static List<String[]> parseCsv(String csv, List<String> errors) {
     List<String[]> rows = new ArrayList<>();

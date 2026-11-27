@@ -86,6 +86,7 @@ export type AnalyticsResponse = {
     favorites: number
     registrations: number
     purchases: number
+    attended: number
     note: string
   }>
   quality: {
