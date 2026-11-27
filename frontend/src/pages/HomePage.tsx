@@ -5,8 +5,8 @@ export function HomePage() {
     <section className="page">
       <h1>Живой портрет ГЭС-2</h1>
       <p>
-        Stage 3: мобильный visitor UI и персональный портрет. Откройте{' '}
-        <Link to="/app">/app</Link>.
+        Stage 4: персональный портрет в <Link to="/app">/app</Link> и коллективный холст в{' '}
+        <Link to="/canvas">/canvas</Link> (агрегаты без персональных данных).
       </p>
     </section>
   )

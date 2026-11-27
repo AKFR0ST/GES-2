@@ -1,0 +1,218 @@
+package ru.ges2.portrait.service;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import ru.ges2.portrait.config.Ges2Properties;
+import ru.ges2.portrait.domain.ActivityType;
+import ru.ges2.portrait.domain.EventCategory;
+import ru.ges2.portrait.dto.CanvasAggregateResponse;
+import ru.ges2.portrait.entity.Activity;
+import ru.ges2.portrait.entity.CulturalEvent;
+import ru.ges2.portrait.exception.ApiException;
+import ru.ges2.portrait.repository.ActivityRepository;
+import ru.ges2.portrait.repository.CulturalEventRepository;
+
+@Service
+public class CanvasAggregateService {
+
+  public static final ZoneId MOSCOW = ZoneId.of("Europe/Moscow");
+
+  private final ActivityRepository activityRepository;
+  private final CulturalEventRepository eventRepository;
+  private final Ges2Properties properties;
+  private final Clock clock;
+
+  public CanvasAggregateService(
+      ActivityRepository activityRepository,
+      CulturalEventRepository eventRepository,
+      Ges2Properties properties,
+      Clock clock) {
+    this.activityRepository = activityRepository;
+    this.eventRepository = eventRepository;
+    this.properties = properties;
+    this.clock = clock;
+  }
+
+  @Transactional(readOnly = true)
+  public CanvasAggregateResponse aggregate(String dateParam) {
+    LocalDate date = resolveDate(dateParam);
+    Instant start = date.atStartOfDay(MOSCOW).toInstant();
+    Instant end = date.plusDays(1).atStartOfDay(MOSCOW).toInstant();
+
+    List<Activity> activities =
+        activityRepository.findByOccurredAtGreaterThanEqualAndOccurredAtLessThanOrderByOccurredAtAsc(
+            start, end);
+
+    Map<String, Integer> rawByAction = emptyActionCounts();
+    Map<String, Integer> rawByCategory = emptyCategoryCounts();
+    Set<java.util.UUID> profiles = new LinkedHashSet<>();
+    int rawInteractions = 0;
+
+    for (Activity activity : activities) {
+      profiles.add(activity.getVisitorId());
+      // Match personal-stats semantics: favorited/unfavorited rows are membership ops, not
+      // double-counted interaction spam. Day canvas counts a FAVORITED occurring that day once.
+      if (activity.getType() == ActivityType.EVENT_UNFAVORITED) {
+        continue;
+      }
+      if (activity.getType() == ActivityType.EVENT_FAVORITED) {
+        rawInteractions++;
+        rawByAction.merge(ActivityType.EVENT_FAVORITED.name(), 1, Integer::sum);
+        bumpCategory(rawByCategory, activity);
+        continue;
+      }
+      rawInteractions++;
+      rawByAction.merge(activity.getType().name(), 1, Integer::sum);
+      bumpCategory(rawByCategory, activity);
+    }
+
+    int threshold = properties.getCanvas().activeThreshold();
+    Map<String, Integer> countsByAction = SmallGroupSuppressor.suppress(rawByAction, threshold);
+    Map<String, Integer> countsByCategory =
+        SmallGroupSuppressor.suppress(rawByCategory, threshold);
+
+    // If category mass was dropped (OTHER still below threshold), withhold the whole category
+    // breakdown so remaining large buckets cannot reveal the suppressed remainder via subtraction.
+    int rawCategorySum = SmallGroupSuppressor.sum(rawByCategory);
+    if (SmallGroupSuppressor.sum(countsByCategory) < rawCategorySum) {
+      countsByCategory = Map.of();
+    }
+
+    // Align published interactions with the action map so suppressed mass cannot be inferred.
+    int publishedInteractions = SmallGroupSuppressor.sum(countsByAction);
+    int observedProfiles = profiles.size();
+    if (publishedInteractions == 0 && rawInteractions > 0 && rawInteractions < threshold) {
+      // Entire day is a small group: hide profile count as well (empty public view).
+      observedProfiles = 0;
+    }
+
+    boolean artificial = properties.getCanvas().isArtificialData();
+    String dataMode = artificial ? "ARTIFICIAL" : "OBSERVED";
+    long seed = daySeed(date);
+    String revision =
+        revisionHash(
+            date,
+            observedProfiles,
+            publishedInteractions,
+            countsByCategory,
+            countsByAction,
+            dataMode,
+            threshold);
+
+    return new CanvasAggregateResponse(
+        date.toString(),
+        seed,
+        revision,
+        observedProfiles,
+        publishedInteractions,
+        countsByCategory,
+        countsByAction,
+        null,
+        dataMode,
+        threshold);
+  }
+
+  LocalDate resolveDate(String dateParam) {
+    if (dateParam == null || dateParam.isBlank()) {
+      return LocalDate.now(clock.withZone(MOSCOW));
+    }
+    try {
+      return LocalDate.parse(dateParam.trim());
+    } catch (DateTimeParseException ex) {
+      throw new ApiException(
+          HttpStatus.BAD_REQUEST, "invalid_date", "date must be YYYY-MM-DD: " + dateParam);
+    }
+  }
+
+  static long daySeed(LocalDate date) {
+    // Stable day seed so composition positions stay fixed while revision tracks content.
+    String material = "ges2-canvas:" + date;
+    int h = 0x811c9dc5;
+    for (byte b : material.getBytes(StandardCharsets.UTF_8)) {
+      h ^= b & 0xff;
+      h *= 0x01000193;
+    }
+    return Integer.toUnsignedLong(h);
+  }
+
+  static String revisionHash(
+      LocalDate date,
+      int observedProfiles,
+      int interactions,
+      Map<String, Integer> countsByCategory,
+      Map<String, Integer> countsByAction,
+      String dataMode,
+      int threshold) {
+    StringBuilder sb = new StringBuilder();
+    sb.append(date).append('|').append(observedProfiles).append('|').append(interactions);
+    sb.append('|').append(dataMode).append('|').append(threshold);
+    appendSorted(sb, countsByCategory);
+    appendSorted(sb, countsByAction);
+    try {
+      MessageDigest digest = MessageDigest.getInstance("SHA-256");
+      byte[] hash = digest.digest(sb.toString().getBytes(StandardCharsets.UTF_8));
+      return HexFormat.of().formatHex(hash).substring(0, 16);
+    } catch (NoSuchAlgorithmException e) {
+      return Integer.toHexString(sb.toString().hashCode());
+    }
+  }
+
+  private static void appendSorted(StringBuilder sb, Map<String, Integer> map) {
+    sb.append('|');
+    new TreeMap<>(map)
+        .forEach((k, v) -> sb.append(k).append('=').append(v).append(';'));
+  }
+
+  private Map<String, Integer> emptyActionCounts() {
+    Map<String, Integer> map = new LinkedHashMap<>();
+    for (ActivityType type : ActivityType.values()) {
+      if (type.isClientAllowed() && type != ActivityType.EVENT_UNFAVORITED) {
+        map.put(type.name(), 0);
+      }
+    }
+    return map;
+  }
+
+  private Map<String, Integer> emptyCategoryCounts() {
+    Map<String, Integer> map = new LinkedHashMap<>();
+    for (EventCategory category : EventCategory.values()) {
+      map.put(category.name(), 0);
+    }
+    return map;
+  }
+
+  private void bumpCategory(Map<String, Integer> countsByCategory, Activity activity) {
+    if (activity.getTargetId() == null) {
+      return;
+    }
+    switch (activity.getType()) {
+      case EVENT_VIEWED,
+          EVENT_FAVORITED,
+          EVENT_REGISTERED,
+          EVENT_PURCHASE_INTENT ->
+          eventRepository
+              .findById(activity.getTargetId())
+              .map(CulturalEvent::getCategory)
+              .ifPresent(category -> countsByCategory.merge(category.name(), 1, Integer::sum));
+      default -> {
+        // artwork / purpose / route do not map to event categories
+      }
+    }
+  }
+}

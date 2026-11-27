@@ -30,7 +30,13 @@ public class SecurityConfig {
             auth ->
                 auth.requestMatchers("/api/admin/**", "/api/analytics/**", "/api/import/**", "/api/crm/**")
                     .hasRole("MARKETER")
-                    .requestMatchers(HttpMethod.GET, "/api/events/**", "/api/artworks/**", "/api/health")
+                    .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/events/**",
+                        "/api/artworks/**",
+                        "/api/health",
+                        "/api/canvas",
+                        "/api/canvas/**")
                     .permitAll()
                     .requestMatchers("/api/visitor/**", "/api/consents", "/api/activities")
                     .permitAll()

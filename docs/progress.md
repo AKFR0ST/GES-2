@@ -1,51 +1,45 @@
-# Progress — Stage 3
+# Progress — Stage 4
 
 ## Done
 
-- Mobile visitor UI under `/app` with nested routes: home, afisha, event detail, artwork (incl. `?source=qr`), portrait, favorites
-- Temporary monochrome portrait generator (`portraitRules.ts` + pure `portraitGenerator.ts` + `Portrait.tsx`): deterministic SVG, stable ids, density limits, CSS enter animation with `prefers-reduced-motion`
-- Guest sees local base portrait; voluntary «Сохранить мой портрет» activates profile; after save actions re-fetch `/api/visitor/stats` before updating portrait (no optimistic-as-saved)
-- Home: «Сегодня в ГЭС-2», visit scenarios ART|LEISURE|WORK|SOCIAL|EVENT|OTHER, demo 15/30/60 min routes from static JSON (explicitly not real building plans)
-- Afisha: filter by 5 categories; cards with date/price/tags; favorite add/remove; demo registration/purchase/external link labeled as demo
-- Without PERSONALIZATION pages work; personal analytics not recorded
-- Vitest: generator determinism + category-change stability
+- Public `GET /api/canvas?date=YYYY-MM-DD` (default today Europe/Moscow): aggregates only — date, seed, revision, observedProfiles, interactions, countsByCategory, countsByAction, estimatedTotalVisits=null, dataMode, suppressionThreshold
+- Small-group suppression (normal threshold 5, configurable): merge into OTHER / hide so suppressed mass cannot be inferred; partial category maps withheld when remainder would leak
+- Contest demo: `demo` profile / `ges2.canvas.artificial-data=true` → `dataMode=ARTIFICIAL` and lower threshold; explicitly labeled on `/canvas`
+- `/canvas` fullscreen monochrome collective composition: shared SVG primitives, separate canvas rules; interactions → density/opacity; categories → shapes; visit param ready but unused while null
+- Poll every 2.5s, clear interval on unmount, no overlapping requests, skip redraw when `revision` unchanged; keep previous frame + status on transient error
+- UI: Moscow date, «наблюдаемые действия/профили», demo badge, fullscreen button; no tables / personal data
+- Tests: SmallGroupSuppressor, CanvasAggregateService, Canvas API integration, canvas generator Vitest
 
 ## Changed files (high level)
 
-- `frontend/src/portrait/` — rules, generator, React SVG, CSS, tests
-- `frontend/src/pages/visitor/` — AppLayout, home, events, event detail, artwork, portrait, favorites
-- `frontend/src/visitor/` — context + labels; `frontend/src/data/demoRoutes.json`
-- `frontend/src/components/` — AppNav, EventCard, StatusBanner; routes in `App.tsx`; mobile CSS
-- `frontend/package.json`, `vitest.config.ts`, lockfile — `vitest` + `npm test`
-- `README.md`, `docs/progress.md`
-
-Backend Stage 2 APIs unchanged.
+- Backend: `CanvasController`, `CanvasAggregateService`, `SmallGroupSuppressor`, `CanvasAggregateResponse`, `Ges2Properties.canvas`, `ActivityRepository` day query, Security GET `/api/canvas`, `application*.yml`, tests
+- Frontend: `src/canvas/*`, `CanvasPage`, `api/client` canvas fetch, `App` canvas-mode shell, shared `portrait/svgPrimitives.ts` (portrait generator reused)
+- `README.md`, `docs/progress.md`, `.env.example`
 
 ## Run / check commands
 
 ```bash
-cd frontend && npm install && npm test && npm run build
 cd backend && ./mvnw test
+cd frontend && npm install && npm test && npm run build
 cp .env.example .env && docker compose up --build   # needs Docker daemon
 ```
 
 ## Checks
 
-- `npm test` — **passed** (5 portrait generator tests)
+- `./mvnw test` — **passed** (18 tests: suppressor, aggregate service, canvas API integration, prior Stage 2–3)
+- `npm test` — **passed** (9 tests: 5 portrait + 4 canvas generator)
 - `npm run build` — **passed**
-- `./mvnw test` — **passed** (6 backend tests; unchanged Stage 2 suite)
-- `docker compose up --build` — **not verified here**: Docker CLI not available in this agent VM
-- End-to-end browser acceptance (activate → favorite → refresh → unfavorite on a phone) — **not verified here**: no running Postgres/backend stack in this VM
+- `docker compose up --build` — **not verified here**: Docker CLI unavailable in this agent VM
+- Two-browser acceptance (`/app` action → `/canvas` updates in demo mode) — **not verified here**: no live Postgres/backend stack in this VM
 
 ## Limits
 
-- Portrait art is temporary/replaceable; not final designer composition
-- Demo routes/bookings are labeled fiction — not real GES-2 navigation or ticketing
-- Confirmed visits stay `0` until Stage 5 (visit boost exists in rules but unused without data)
-- No PWA, quests, AR, geolocation, or Stage 5 attendance
-- Canvas / dashboard still stubs from earlier stages
+- No Stage 5 visit/counter import; `estimatedTotalVisits` stays null
+- Digital interactions are never presented as physical visits
+- Canvas art is temporary/replaceable
+- Dashboard remains a stub
 
 ## Open questions
 
-- Whether home and recommendations should eventually split into separate screens
-- Preferred vitest major once Vite 8 peer support stabilizes (currently vitest 3.2.x)
+- Whether marketers later need a separate authenticated aggregate dump vs the public canvas payload
+- Preferred live-poll interval once a large screen is installed (currently 2.5s)

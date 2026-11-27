@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { VisitorNav } from './components/VisitorNav'
 import { CanvasPage } from './pages/CanvasPage'
 import { DashboardPage } from './pages/DashboardPage'
@@ -12,12 +12,17 @@ import { PortraitPage } from './pages/visitor/PortraitPage'
 import { VisitorHomePage } from './pages/visitor/VisitorHomePage'
 
 export default function App() {
+  const location = useLocation()
+  const canvasMode = location.pathname === '/canvas'
+
   return (
-    <div className="shell">
-      <header className="site-header">
-        <p className="brand">GES-2</p>
-        <VisitorNav />
-      </header>
+    <div className={canvasMode ? 'shell canvas-mode' : 'shell'}>
+      {canvasMode ? null : (
+        <header className="site-header">
+          <p className="brand">GES-2</p>
+          <VisitorNav />
+        </header>
+      )}
       <main className="site-main">
         <Routes>
           <Route path="/" element={<HomePage />} />

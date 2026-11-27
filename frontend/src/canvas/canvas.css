@@ -1,0 +1,169 @@
+.collective-canvas {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.collective-canvas-svg {
+  display: block;
+  width: min(100%, 100vh);
+  height: auto;
+  max-height: 100%;
+  background: #fff;
+}
+
+.canvas-el {
+  vector-effect: non-scaling-stroke;
+}
+
+.canvas-el-enter {
+  animation: canvas-fade-in 0.85s ease-out;
+}
+
+@keyframes canvas-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvas-el-enter {
+    animation: none;
+  }
+}
+
+.canvas-page {
+  position: relative;
+  min-height: calc(100vh - 4rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.shell.canvas-mode .site-header {
+  display: none;
+}
+
+.shell.canvas-mode .site-main {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+}
+
+.shell.canvas-mode .canvas-page {
+  min-height: 100vh;
+}
+
+.canvas-chrome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid #000;
+  background: #fff;
+  z-index: 2;
+}
+
+.canvas-chrome-copy {
+  margin: 0;
+  max-width: 36rem;
+}
+
+.canvas-chrome-copy h1 {
+  margin: 0 0 0.25rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.canvas-chrome-copy p {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.canvas-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin: 0.35rem 0 0;
+  font-size: 0.85rem;
+  list-style: none;
+  padding: 0;
+}
+
+.canvas-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.canvas-btn {
+  appearance: none;
+  border: 1px solid #000;
+  background: #000;
+  color: #fff;
+  padding: 0.45rem 0.75rem;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.canvas-btn:active {
+  background: #e6e6e6;
+  color: #000;
+}
+
+.canvas-btn-secondary {
+  background: #fff;
+  color: #000;
+}
+
+.canvas-badge {
+  display: inline-block;
+  border: 1px solid #000;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.canvas-status {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.canvas-status-error {
+  text-decoration: underline;
+}
+
+.canvas-stage {
+  flex: 1;
+  min-height: 0;
+  padding: 0.5rem 1rem 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+}
+
+.canvas-page:fullscreen,
+.canvas-page:-webkit-full-screen {
+  background: #fff;
+  width: 100%;
+  height: 100%;
+}
+
+.canvas-page:fullscreen .canvas-stage,
+.canvas-page:-webkit-full-screen .canvas-stage {
+  height: calc(100% - 5rem);
+}

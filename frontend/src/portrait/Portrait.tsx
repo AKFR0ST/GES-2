@@ -36,6 +36,7 @@ function Primitive({
           fill={el.fill}
           stroke={stroke}
           strokeWidth={el.strokeWidth}
+          opacity={el.opacity ?? 1}
         />
       )
     case 'line':
@@ -49,6 +50,7 @@ function Primitive({
           y2={el.y2}
           stroke={stroke}
           strokeWidth={el.strokeWidth}
+          opacity={el.opacity ?? 1}
         />
       )
     case 'circle':
@@ -62,6 +64,7 @@ function Primitive({
           fill={el.fill}
           stroke={stroke}
           strokeWidth={el.strokeWidth}
+          opacity={el.opacity ?? 1}
         />
       )
     case 'path':
@@ -73,6 +76,7 @@ function Primitive({
           fill={el.fill}
           stroke={stroke}
           strokeWidth={el.strokeWidth}
+          opacity={el.opacity ?? 1}
         />
       )
   }
