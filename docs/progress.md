@@ -28,6 +28,7 @@
 
 ## Done this stage
 
+- Fix: visitor `/app` on bare-IP HTTP — `crypto.randomUUID` polyfill (`frontend/src/utils/uuid.ts`) for insecure contexts
 - Artificial multi-day scenario seed (8 profiles: goals, repeats, UNKNOWN, `@example.invalid`, sensors, tickets)
 - Safe local reload: `scripts/reload-demo-data.sh` + `GES2_DEMO_FORCE_RESEED` (no public reset API)
 - Sample CSVs `sensors-14d.csv` / `tickets-14d.csv`; samples use real demo event ids
