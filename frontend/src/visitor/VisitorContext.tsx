@@ -10,6 +10,8 @@ import {
 import {
   activateVisitor,
   canRecordPersonal,
+  checkInVisit,
+  checkOutVisit,
   getVisitor,
   getVisitorStats,
   listEvents,
@@ -17,6 +19,7 @@ import {
   recordActivity,
   updateConsent,
   type CulturalEvent,
+  type VisitCheckResult,
   type VisitorProfile,
   type VisitorStats,
 } from '../api/client'
@@ -37,12 +40,22 @@ type VisitorContextValue = {
   refresh: () => Promise<void>
   activate: () => Promise<void>
   setPersonalization: (granted: boolean) => Promise<void>
+  setGeolocationConsent: (granted: boolean) => Promise<void>
   saveAction: (input: {
     type: string
     targetId?: string
     properties?: Record<string, unknown>
     successMessage?: string
   }) => Promise<boolean>
+  checkIn: (body: {
+    voluntary?: boolean
+    latitude?: number
+    longitude?: number
+    accuracyMeters?: number
+    confirmPurpose?: boolean
+    purpose?: string
+  }) => Promise<VisitCheckResult | null>
+  checkOut: () => Promise<VisitCheckResult | null>
   favorites: Set<string>
   canRecord: boolean
 }
@@ -115,6 +128,84 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
     [refresh],
   )
 
+  const setGeolocationConsent = useCallback(
+    async (granted: boolean) => {
+      setSaving(true)
+      setError(null)
+      try {
+        await updateConsent('GEOLOCATION', granted)
+        await refresh()
+        setFlash(
+          granted
+            ? 'Согласие на геолокацию для разовой проверки «Я в ГЭС-2» записано.'
+            : 'Согласие на геолокацию отозвано. Приложение работает без GPS.',
+        )
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Не удалось обновить согласие GEOLOCATION')
+        throw err
+      } finally {
+        setSaving(false)
+      }
+    },
+    [refresh],
+  )
+
+  const checkIn = useCallback(
+    async (body: {
+      voluntary?: boolean
+      latitude?: number
+      longitude?: number
+      accuracyMeters?: number
+      confirmPurpose?: boolean
+      purpose?: string
+    }) => {
+      if (!canRecordPersonal(visitor)) {
+        setFlash('Сначала сохраните портрет и включите PERSONALIZATION.')
+        return null
+      }
+      setSaving(true)
+      setError(null)
+      try {
+        const result = await checkInVisit(body)
+        setStats(await getVisitorStats())
+        setFlash(result.message)
+        return result
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Не удалось отметить визит')
+        setFlash(null)
+        return null
+      } finally {
+        setSaving(false)
+      }
+    },
+    [visitor],
+  )
+
+  const checkOut = useCallback(async () => {
+    if (!canRecordPersonal(visitor)) {
+      setFlash('Сначала сохраните портрет и включите PERSONALIZATION.')
+      return null
+    }
+    setSaving(true)
+    setError(null)
+    try {
+      const result = await checkOutVisit(true)
+      setStats(await getVisitorStats())
+      const duration =
+        result.durationSecondsEstimate != null
+          ? ` Оценка длительности: ${Math.round(result.durationSecondsEstimate / 60)} мин (подвыборка, не вся аудитория).`
+          : ''
+      setFlash(`${result.message}${duration}`)
+      return result
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось отметить уход')
+      setFlash(null)
+      return null
+    } finally {
+      setSaving(false)
+    }
+  }, [visitor])
+
   const saveAction = useCallback(
     async (input: {
       type: string
@@ -181,7 +272,10 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
     refresh,
     activate,
     setPersonalization,
+    setGeolocationConsent,
     saveAction,
+    checkIn,
+    checkOut,
     favorites,
     canRecord,
   }

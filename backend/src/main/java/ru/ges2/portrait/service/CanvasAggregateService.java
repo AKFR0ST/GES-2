@@ -27,6 +27,7 @@ import ru.ges2.portrait.entity.CulturalEvent;
 import ru.ges2.portrait.exception.ApiException;
 import ru.ges2.portrait.repository.ActivityRepository;
 import ru.ges2.portrait.repository.CulturalEventRepository;
+import ru.ges2.portrait.repository.SensorReadingRepository;
 
 @Service
 public class CanvasAggregateService {
@@ -35,16 +36,19 @@ public class CanvasAggregateService {
 
   private final ActivityRepository activityRepository;
   private final CulturalEventRepository eventRepository;
+  private final SensorReadingRepository sensorReadingRepository;
   private final Ges2Properties properties;
   private final Clock clock;
 
   public CanvasAggregateService(
       ActivityRepository activityRepository,
       CulturalEventRepository eventRepository,
+      SensorReadingRepository sensorReadingRepository,
       Ges2Properties properties,
       Clock clock) {
     this.activityRepository = activityRepository;
     this.eventRepository = eventRepository;
+    this.sensorReadingRepository = sensorReadingRepository;
     this.properties = properties;
     this.clock = clock;
   }
@@ -102,6 +106,10 @@ public class CanvasAggregateService {
       observedProfiles = 0;
     }
 
+    // Counter entrances for the Moscow day — NEVER summed with digital visits or tickets.
+    long entranceSum = sensorReadingRepository.sumEntrancesOverlappingDay(start, end);
+    Integer estimatedTotalVisits = entranceSum > 0 ? (int) entranceSum : null;
+
     boolean artificial = properties.getCanvas().isArtificialData();
     String dataMode = artificial ? "ARTIFICIAL" : "OBSERVED";
     long seed = daySeed(date);
@@ -113,7 +121,8 @@ public class CanvasAggregateService {
             countsByCategory,
             countsByAction,
             dataMode,
-            threshold);
+            threshold,
+            estimatedTotalVisits);
 
     return new CanvasAggregateResponse(
         date.toString(),
@@ -123,7 +132,7 @@ public class CanvasAggregateService {
         publishedInteractions,
         countsByCategory,
         countsByAction,
-        null,
+        estimatedTotalVisits,
         dataMode,
         threshold);
   }
@@ -158,10 +167,12 @@ public class CanvasAggregateService {
       Map<String, Integer> countsByCategory,
       Map<String, Integer> countsByAction,
       String dataMode,
-      int threshold) {
+      int threshold,
+      Integer estimatedTotalVisits) {
     StringBuilder sb = new StringBuilder();
     sb.append(date).append('|').append(observedProfiles).append('|').append(interactions);
     sb.append('|').append(dataMode).append('|').append(threshold);
+    sb.append('|').append(estimatedTotalVisits == null ? "null" : estimatedTotalVisits);
     appendSorted(sb, countsByCategory);
     appendSorted(sb, countsByAction);
     try {

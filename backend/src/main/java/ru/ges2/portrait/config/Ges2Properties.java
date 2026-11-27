@@ -9,6 +9,8 @@ public class Ges2Properties {
   private final Cookie cookie = new Cookie();
   private final Seed seed = new Seed();
   private final Canvas canvas = new Canvas();
+  private final Geofence geofence = new Geofence();
+  private final ImportConfig importConfig = new ImportConfig();
 
   public Admin getAdmin() {
     return admin;
@@ -24,6 +26,14 @@ public class Ges2Properties {
 
   public Canvas getCanvas() {
     return canvas;
+  }
+
+  public Geofence getGeofence() {
+    return geofence;
+  }
+
+  public ImportConfig getImportConfig() {
+    return importConfig;
   }
 
   public static class Admin {
@@ -141,6 +151,121 @@ public class Ges2Properties {
 
     public int activeThreshold() {
       return artificialData ? demoSmallGroupThreshold : smallGroupThreshold;
+    }
+  }
+
+  /**
+   * Demo geofence center/radius until an approved site survey. Used only for one-shot
+   * «Я в ГЭС-2» checks — never continuous tracking.
+   */
+  public static class Geofence {
+    /** Demo center near GES-2 (Bolotnaya). Configurable; not a legal boundary claim. */
+    private double centerLat = 55.7427;
+
+    private double centerLon = 37.6114;
+
+    /** Meters. Demo default until approved. */
+    private double radiusMeters = 180.0;
+
+    public double getCenterLat() {
+      return centerLat;
+    }
+
+    public void setCenterLat(double centerLat) {
+      this.centerLat = centerLat;
+    }
+
+    public double getCenterLon() {
+      return centerLon;
+    }
+
+    public void setCenterLon(double centerLon) {
+      this.centerLon = centerLon;
+    }
+
+    public double getRadiusMeters() {
+      return radiusMeters;
+    }
+
+    public void setRadiusMeters(double radiusMeters) {
+      this.radiusMeters = radiusMeters;
+    }
+  }
+
+  /** Automatic CSV import from demo-data inbox. Emulator paths — not live venue feeds. */
+  public static class ImportConfig {
+    private boolean enabled = true;
+    private String inboxDir = "demo-data/inbox";
+    private String processedDir = "demo-data/processed";
+    private String errorDir = "demo-data/error";
+    private String researchConfigPath = "demo-data/research/calibration.json";
+    private String defaultSensorSource = "demo-counter";
+    private String defaultTicketSource = "demo-tickets";
+    /** Fixed delay between inbox scans (ms). */
+    private long pollIntervalMs = 30_000L;
+
+    public boolean isEnabled() {
+      return enabled;
+    }
+
+    public void setEnabled(boolean enabled) {
+      this.enabled = enabled;
+    }
+
+    public String getInboxDir() {
+      return inboxDir;
+    }
+
+    public void setInboxDir(String inboxDir) {
+      this.inboxDir = inboxDir;
+    }
+
+    public String getProcessedDir() {
+      return processedDir;
+    }
+
+    public void setProcessedDir(String processedDir) {
+      this.processedDir = processedDir;
+    }
+
+    public String getErrorDir() {
+      return errorDir;
+    }
+
+    public void setErrorDir(String errorDir) {
+      this.errorDir = errorDir;
+    }
+
+    public String getResearchConfigPath() {
+      return researchConfigPath;
+    }
+
+    public void setResearchConfigPath(String researchConfigPath) {
+      this.researchConfigPath = researchConfigPath;
+    }
+
+    public String getDefaultSensorSource() {
+      return defaultSensorSource;
+    }
+
+    public void setDefaultSensorSource(String defaultSensorSource) {
+      this.defaultSensorSource = defaultSensorSource;
+    }
+
+    public String getDefaultTicketSource() {
+      return defaultTicketSource;
+    }
+
+    public void setDefaultTicketSource(String defaultTicketSource) {
+      this.defaultTicketSource = defaultTicketSource;
+    }
+
+    public long getPollIntervalMs() {
+      return pollIntervalMs;
+    }
+
+    public void setPollIntervalMs(long pollIntervalMs) {
+      this.pollIntervalMs = pollIntervalMs;
     }
   }
 }

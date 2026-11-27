@@ -1,24 +1,24 @@
 # GES-2 — Живой портрет
 
-Hackathon prototype. Stage 4: public collective canvas from aggregate digital actions (temporary monochrome SVG).
+Hackathon prototype. Stage 5: observed visits (self-report / geofence / trusted ticket) and automatic external CSV import. Counter entrances, tickets, and digital visits stay separate metrics.
 
 ## Stack
 
-- **Backend:** Java 21, Spring Boot 4.0, Maven Wrapper, Spring Web MVC, JPA, Validation, Liquibase, PostgreSQL, Spring Security (Basic for marketer paths), Actuator, springdoc OpenAPI
+- **Backend:** Java 21, Spring Boot 4.0, Maven Wrapper, Spring Web MVC, JPA, Validation, Liquibase, PostgreSQL, Spring Security (Basic for marketer paths), Actuator, springdoc OpenAPI, `@Scheduled` import
 - **Frontend:** React, TypeScript, Vite, React Router, plain CSS, SVG portrait + canvas generators, Vitest
-- **Ops:** Docker Compose (PostgreSQL + backend + frontend Nginx)
+- **Ops:** Docker Compose (PostgreSQL + backend + frontend Nginx); `demo-data/` mounted for CSV emulators
 
 ## Interfaces
 
 | Path | Role |
 |------|------|
-| `/app` | Visitor mobile home — base/personal portrait, today’s demo events, visit scenario, demo routes |
+| `/app` | Visitor mobile home — portrait, check-in «Я в ГЭС-2», visit scenario, demo routes |
 | `/app/events` | Afisha with 5 category filters, favorites, demo booking actions |
 | `/app/events/:id` | Event detail |
 | `/app/artworks/:id` | Artwork page; QR = ordinary link `?source=qr` (no scanner) |
-| `/app/portrait` | Personal portrait + stats |
+| `/app/portrait` | Personal portrait + stats (includes observed visit count) |
 | `/app/favorites` | Saved favorites |
-| `/canvas` | Public fullscreen collective canvas (aggregates only; polls `/api/canvas`) |
+| `/canvas` | Public fullscreen collective canvas (digital aggregates + separate counter total) |
 | `/dashboard` | Analytics hub — requires marketer Basic auth before any data |
 
 ## Quick start (Docker)
@@ -37,7 +37,7 @@ docker compose up --build
 
 Profiles: `local` (default), `demo`. DB via `DB_URL`, `DB_USER`, `DB_PASSWORD`. Marketer Basic auth via `GES2_ADMIN_USER` / `GES2_ADMIN_PASSWORD` (server-only). Set `GES2_COOKIE_SECURE=true` behind HTTPS.
 
-Demo profile (`SPRING_PROFILES_ACTIVE=demo`) labels canvas responses as **ARTIFICIAL** and uses a lower small-group threshold for the contest. That is not a claim of physical visits.
+Demo profile (`SPRING_PROFILES_ACTIVE=demo`) labels canvas responses as **ARTIFICIAL**. That is not a claim of physical visits.
 
 ## Local development
 
@@ -59,22 +59,49 @@ npm test
 npm run build
 ```
 
+## Visits & evidence (Stage 5)
+
+| Signal | Creates observed visit? | Notes |
+|--------|-------------------------|--------|
+| Voluntary check-in | Yes (SELF_REPORTED) | Lower evidence; works when GPS denied |
+| Geofence «Я в ГЭС-2» | Yes only if probable inside (PROBABLE_PRESENCE) | Separate GEOLOCATION consent; coords never stored/logged |
+| QR / registration / purchase | No | Interest / commercial funnel only |
+| Trusted VALIDATED ticket + known `visitor_ref` | Yes (TICKET_VALIDATED) + EVENT_ATTENDED once | Without link → ticket stats only |
+
+- One profile + Moscow calendar date = **one** observed visit; repeats raise evidence only, never the count
+- PURPOSE_SELECTED before a visit is intent; bind purpose only on explicit confirmation at check-in
+- Duration on check-out is an estimate for the observed subsample — not the whole audience
+- Demo geofence center/radius from env (`GES2_GEOFENCE_*`) until an approved survey
+
+## Import emulators
+
+See [demo-data/README.md](demo-data/README.md). Drop `sensors-*.csv` / `tickets-*.csv` into `demo-data/inbox/` (or `POST /api/import/sensors|tickets` with marketer Basic auth). Re-import is idempotent. Research calibration JSON is aggregate-only.
+
+**Do not** sum counter entrances + tickets + digital visits into one metric.
+
 ## Portrait & canvas
 
 - Personal: `frontend/src/portrait/` — replaceable rules + pure generator + React SVG
 - Collective: `frontend/src/canvas/` — separate composition rules; shared SVG primitives in `portrait/svgPrimitives.ts`
-- Same day seed → stable positions; `revision` from the API skips redraw when unchanged
-- Categories → shapes; digital interactions → density/opacity; `estimatedTotalVisits` reserved for Stage 5 counters (null now — never shown as physical visits)
+- `estimatedTotalVisits` on canvas = sum of imported **counter entrances** for the Moscow day (null if none) — separate from `interactions` / observed digital visits
 
 Demo routes live in `frontend/src/data/demoRoutes.json` and **do not** claim to match the real GES-2 building plan.
 
-## Stage 4 API
+## Stage 5 API
 
 | Method | Path | Notes |
 |--------|------|--------|
-| GET | `/api/canvas?date=YYYY-MM-DD` | Public aggregates for Europe/Moscow day (default today). Fields: `date`, `seed`, `revision`, `observedProfiles`, `interactions`, `countsByCategory`, `countsByAction`, `estimatedTotalVisits` (null until Stage 5), `dataMode` (`OBSERVED` / `ARTIFICIAL`), `suppressionThreshold`. **Never** returns visitorId, email, profile lists, or per-event times. Small-group buckets below threshold are merged/hidden so values cannot be inferred from other fields. |
+| POST | `/api/visits/check-in` | Cookie visitor; `voluntary` or lat/lon/accuracy; GEOLOCATION consent for geo path |
+| POST | `/api/visits/check-out` | Optional; duration only when both moments observed |
+| POST | `/api/import/sensors` | Marketer Basic; `text/plain` CSV |
+| POST | `/api/import/tickets` | Marketer Basic; `text/plain` CSV; `visitor_ref` = pre-verified internal UUID |
+| GET | `/api/import/research-calibration` | Marketer Basic; aggregate config only |
 
-Config: `ges2.canvas.small-group-threshold` (default 5), `demo-small-group-threshold`, `artificial-data`.
+## Stage 4 API (still used)
+
+| Method | Path | Notes |
+|--------|------|--------|
+| GET | `/api/canvas?date=YYYY-MM-DD` | Public aggregates; `estimatedTotalVisits` from counters when imported |
 
 ## Stage 2–3 API (still used)
 
@@ -82,11 +109,11 @@ Config: `ges2.canvas.small-group-threshold` (default 5), `demo-small-group-thres
 |--------|------|--------|
 | GET | `/api/visitor` | Guest or current profile; **does not create** a profile |
 | POST | `/api/visitor` | Voluntary activation + PERSONALIZATION; sets HttpOnly `GES2_VISITOR_ID` |
-| POST | `/api/consents` | Update consent; PERSONALIZATION revoke clears personal activity trail |
+| POST | `/api/consents` | Update consent; PERSONALIZATION revoke clears personal activity trail; GEOLOCATION separate |
 | GET | `/api/events`, `/api/events/{id}` | Public catalog |
 | GET | `/api/artworks/{id}` | Public artwork |
 | POST | `/api/activities` | Client actions with UUID `eventId` idempotency |
-| GET | `/api/visitor/stats` | seed, interactions, counts, favorites; `visits=0` until Stage 5 |
+| GET | `/api/visitor/stats` | seed, interactions, counts, favorites, **observed visits** |
 | GET | `/api/analytics/ping` | Marketer Basic auth gate |
 
 Synthetic catalog seed is **demo fiction**, not real GES-2 programme or contacts.

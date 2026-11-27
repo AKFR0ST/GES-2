@@ -14,7 +14,10 @@ public record CanvasAggregateResponse(
     int interactions,
     Map<String, Integer> countsByCategory,
     Map<String, Integer> countsByAction,
-    /** Null until Stage 5 counter/ticket import. Never treat digital interactions as visits. */
+    /**
+     * Sum of imported counter entrances for the Moscow day (null when none). Never summed with
+     * digital interactions or ticket records — a separate metric from observed digital visits.
+     */
     Integer estimatedTotalVisits,
     /** OBSERVED = live voluntary digital activity; ARTIFICIAL = explicitly labeled demo mode. */
     String dataMode,

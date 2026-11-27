@@ -21,7 +21,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class SameOriginMutationFilter extends OncePerRequestFilter {
 
   private static final Set<String> PROTECTED_PREFIXES =
-      Set.of("/api/visitor", "/api/consents", "/api/activities");
+      Set.of("/api/visitor", "/api/consents", "/api/activities", "/api/visits");
 
   @Override
   protected void doFilterInternal(

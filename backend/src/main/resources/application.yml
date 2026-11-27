@@ -54,6 +54,20 @@ ges2:
     # Contest demo may lower the threshold only when artificial-data is true
     demo-small-group-threshold: ${GES2_CANVAS_DEMO_THRESHOLD:1}
     artificial-data: ${GES2_CANVAS_ARTIFICIAL:false}
+  geofence:
+    # Demo center/radius until an approved site survey — not a legal boundary claim
+    center-lat: ${GES2_GEOFENCE_LAT:55.7427}
+    center-lon: ${GES2_GEOFENCE_LON:37.6114}
+    radius-meters: ${GES2_GEOFENCE_RADIUS_M:180}
+  import-config:
+    enabled: ${GES2_IMPORT_ENABLED:true}
+    inbox-dir: ${GES2_IMPORT_INBOX:demo-data/inbox}
+    processed-dir: ${GES2_IMPORT_PROCESSED:demo-data/processed}
+    error-dir: ${GES2_IMPORT_ERROR:demo-data/error}
+    research-config-path: ${GES2_RESEARCH_CONFIG:demo-data/research/calibration.json}
+    default-sensor-source: demo-counter
+    default-ticket-source: demo-tickets
+    poll-interval-ms: ${GES2_IMPORT_POLL_MS:30000}
 
 logging:
   level:

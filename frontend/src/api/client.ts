@@ -140,6 +140,47 @@ export async function getCanvasAggregate(date?: string): Promise<CanvasAggregate
   return parseJson(response)
 }
 
+export type VisitCheckResult = {
+  id: string
+  visitDate: string
+  startedAt: string
+  endedAt: string | null
+  purpose: string | null
+  evidence: string
+  created: boolean
+  presence: string
+  message: string
+  durationSecondsEstimate: number | null
+  durationNote: string | null
+}
+
+export async function checkInVisit(body: {
+  voluntary?: boolean
+  latitude?: number
+  longitude?: number
+  accuracyMeters?: number
+  confirmPurpose?: boolean
+  purpose?: string
+}): Promise<VisitCheckResult> {
+  const response = await fetch('/api/visits/check-in', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  return parseJson(response)
+}
+
+export async function checkOutVisit(voluntary = true): Promise<VisitCheckResult> {
+  const response = await fetch('/api/visits/check-out', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ voluntary }),
+  })
+  return parseJson(response)
+}
+
 export async function pingAnalytics(
   username: string,
   password: string,

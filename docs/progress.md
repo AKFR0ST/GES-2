@@ -1,20 +1,22 @@
-# Progress — Stage 4
+# Progress — Stage 5
 
 ## Done
 
-- Public `GET /api/canvas?date=YYYY-MM-DD` (default today Europe/Moscow): aggregates only — date, seed, revision, observedProfiles, interactions, countsByCategory, countsByAction, estimatedTotalVisits=null, dataMode, suppressionThreshold
-- Small-group suppression (normal threshold 5, configurable): merge into OTHER / hide so suppressed mass cannot be inferred; partial category maps withheld when remainder would leak
-- Contest demo: `demo` profile / `ges2.canvas.artificial-data=true` → `dataMode=ARTIFICIAL` and lower threshold; explicitly labeled on `/canvas`
-- `/canvas` fullscreen monochrome collective composition: shared SVG primitives, separate canvas rules; interactions → density/opacity; categories → shapes; visit param ready but unused while null
-- Poll every 2.5s, clear interval on unmount, no overlapping requests, skip redraw when `revision` unchanged; keep previous frame + status on transient error
-- UI: Moscow date, «наблюдаемые действия/профили», demo badge, fullscreen button; no tables / personal data
-- Tests: SmallGroupSuppressor, CanvasAggregateService, Canvas API integration, canvas generator Vitest
+- Liquibase `003-visits-import`: `visits`, `sensor_readings`, `ticket_records`; FK `activities.visit_id` → `visits`; schema_stage=5 (prior changesets untouched)
+- Observed visits: one profile + Moscow date; check-in/out API; evidence SELF_REPORTED / PROBABLE_PRESENCE / TICKET_VALIDATED (raise-only)
+- Geofence Haversine with configurable demo center/radius; coords accepted for the request only — never stored or logged; uncertain/outside do not raise evidence
+- Frontend «Я в ГЭС-2»: GEOLOCATION consent separate; `navigator.geolocation` only on tap; deny/timeout/inaccurate/no HTTPS → voluntary lower-evidence path; app not blocked
+- CSV import (sensors + tickets) with validation errors reported (no silent skip); idempotent re-import; ticket status advances from newer records without regress from older
+- `visitor_ref` = pre-verified internal UUID only; unknown refs stay unlinked (no random profile assignment)
+- Trusted VALIDATED + known link → visit + EVENT_ATTENDED exactly once; registration/purchase ≠ attendance
+- `@Scheduled` inbox → processed/error; optional protected `POST /api/import/sensors|tickets`; research calibration JSON (aggregate only)
+- `/api/visitor/stats.visits` = observed digital visits; `/api/canvas.estimatedTotalVisits` = counter entrances — never summed together
 
 ## Changed files (high level)
 
-- Backend: `CanvasController`, `CanvasAggregateService`, `SmallGroupSuppressor`, `CanvasAggregateResponse`, `Ges2Properties.canvas`, `ActivityRepository` day query, Security GET `/api/canvas`, `application*.yml`, tests
-- Frontend: `src/canvas/*`, `CanvasPage`, `api/client` canvas fetch, `App` canvas-mode shell, shared `portrait/svgPrimitives.ts` (portrait generator reused)
-- `README.md`, `docs/progress.md`, `.env.example`
+- Backend: entities/repos for Visit/SensorReading/TicketRecord; VisitService, GeofenceService, import services, scheduler, VisitController, ImportController; stats + canvas wiring; Liquibase 003; tests
+- Frontend: check-in UX on home, API client, VisitorContext geo consent + check-in/out; canvas counter label; portrait visits label
+- `demo-data/` emulators + README; docker volume mount; `.env.example`; `README.md`, `docs/progress.md`
 
 ## Run / check commands
 
@@ -22,24 +24,26 @@
 cd backend && ./mvnw test
 cd frontend && npm install && npm test && npm run build
 cp .env.example .env && docker compose up --build   # needs Docker daemon
+# optional: cp demo-data/samples/sensors-demo.csv demo-data/inbox/
 ```
 
 ## Checks
 
-- `./mvnw test` — **passed** (18 tests: suppressor, aggregate service, canvas API integration, prior Stage 2–3)
-- `npm test` — **passed** (9 tests: 5 portrait + 4 canvas generator)
+- `./mvnw test` — **passed** (37 tests: geofence, import unit, visits/import integration, prior Stage 2–4)
+- `npm test` — **passed** (9 tests)
 - `npm run build` — **passed**
 - `docker compose up --build` — **not verified here**: Docker CLI unavailable in this agent VM
-- Two-browser acceptance (`/app` action → `/canvas` updates in demo mode) — **not verified here**: no live Postgres/backend stack in this VM
+- Live HTTPS geolocation on a phone — **not verified** in agent VM
 
 ## Limits
 
-- No Stage 5 visit/counter import; `estimatedTotalVisits` stays null
-- Digital interactions are never presented as physical visits
-- Canvas art is temporary/replaceable
-- Dashboard remains a stub
+- No continuous tracking / precise indoor positioning
+- Demo geofence until approved site survey
+- CSV/research paths are emulators, not live venue integrations
+- Dashboard remains a stub beyond Basic auth ping
+- Same-day physical re-entry under-counted by design (one observed digital visit per day)
 
 ## Open questions
 
-- Whether marketers later need a separate authenticated aggregate dump vs the public canvas payload
-- Preferred live-poll interval once a large screen is installed (currently 2.5s)
+- Approved geofence polygon vs circular demo radius
+- Whether marketers need a separate authenticated dump of counter vs digital series
