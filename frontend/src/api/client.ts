@@ -1,0 +1,113 @@
+export type ConsentMap = Record<string, boolean>
+
+export type VisitorProfile = {
+  activated: boolean
+  id: string | null
+  createdAt: string | null
+  email: string | null
+  consents: ConsentMap
+}
+
+export type CulturalEvent = {
+  id: string
+  title: string
+  description: string
+  category: string
+  startsAt: string
+  price: number | null
+  tags: string[]
+  location: string
+  registrationUrl: string | null
+}
+
+export type VisitorStats = {
+  seed: number
+  interactions: number
+  countsByCategory: Record<string, number>
+  countsByAction: Record<string, number>
+  favoriteIds: string[]
+  visits: number
+  actionWeights: Record<string, number>
+}
+
+async function parseJson<T>(response: Response): Promise<T> {
+  if (!response.ok) {
+    let message = response.statusText
+    try {
+      const body = (await response.json()) as { message?: string }
+      if (body.message) message = body.message
+    } catch {
+      // ignore
+    }
+    throw new Error(message)
+  }
+  return (await response.json()) as T
+}
+
+export async function getVisitor(): Promise<VisitorProfile> {
+  const response = await fetch('/api/visitor', { credentials: 'include' })
+  return parseJson(response)
+}
+
+export async function activateVisitor(email?: string): Promise<VisitorProfile> {
+  const response = await fetch('/api/visitor', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(email ? { email } : {}),
+  })
+  return parseJson(response)
+}
+
+export async function updateConsent(
+  type: string,
+  granted: boolean,
+): Promise<VisitorProfile> {
+  const response = await fetch('/api/consents', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type, granted }),
+  })
+  return parseJson(response)
+}
+
+export async function listEvents(): Promise<CulturalEvent[]> {
+  const response = await fetch('/api/events', { credentials: 'include' })
+  return parseJson(response)
+}
+
+export async function recordActivity(input: {
+  eventId: string
+  type: string
+  targetId?: string
+  properties?: Record<string, unknown>
+}): Promise<unknown> {
+  const response = await fetch('/api/activities', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  return parseJson(response)
+}
+
+export async function getVisitorStats(): Promise<VisitorStats> {
+  const response = await fetch('/api/visitor/stats', { credentials: 'include' })
+  return parseJson(response)
+}
+
+export async function pingAnalytics(
+  username: string,
+  password: string,
+): Promise<{ status: string; role: string }> {
+  const token = btoa(`${username}:${password}`)
+  const response = await fetch('/api/analytics/ping', {
+    headers: { Authorization: `Basic ${token}` },
+  })
+  return parseJson(response)
+}
+
+export function newEventId(): string {
+  return crypto.randomUUID()
+}

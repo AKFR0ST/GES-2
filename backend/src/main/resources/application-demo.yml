@@ -1,7 +1,13 @@
-# Demo profile for synthetic / presentation runs. Business demo data comes later.
+# Demo profile: synthetic catalog seed (relative dates). Not real GES-2 programme data.
 spring:
   jpa:
     show-sql: false
+
+ges2:
+  seed:
+    enabled: true
+  cookie:
+    secure: ${GES2_COOKIE_SECURE:false}
 
 logging:
   level:

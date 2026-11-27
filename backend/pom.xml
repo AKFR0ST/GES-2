@@ -15,7 +15,7 @@
   <artifactId>portrait</artifactId>
   <version>0.1.0-SNAPSHOT</version>
   <name>ges2-portrait</name>
-  <description>GES-2 Living Portrait — Stage 1 scaffold</description>
+  <description>GES-2 Living Portrait — Stage 2 visitor core</description>
 
   <properties>
     <java.version>21</java.version>
@@ -41,6 +41,10 @@
     </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-security</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-actuator</artifactId>
     </dependency>
     <dependency>
@@ -62,6 +66,11 @@
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-data-jpa-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-security-test</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>
