@@ -1,4 +1,5 @@
 import type { AnalyticsResponse, RecommendationsResponse } from '../dashboard/types'
+import { randomUuid } from '../utils/uuid'
 
 export type ConsentMap = Record<string, boolean>
 
@@ -283,7 +284,7 @@ export async function downloadCrmExport(
 }
 
 export function newEventId(): string {
-  return crypto.randomUUID()
+  return randomUuid()
 }
 
 export function canRecordPersonal(visitor: VisitorProfile | null): boolean {
