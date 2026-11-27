@@ -18,6 +18,7 @@ import {
   newEventId,
   recordActivity,
   updateConsent,
+  updateVisitorContact,
   type CulturalEvent,
   type VisitCheckResult,
   type VisitorProfile,
@@ -25,6 +26,7 @@ import {
 } from '../api/client'
 import { guestPortraitInput, type PortraitInput } from '../portrait/portraitGenerator'
 import { portraitRules } from '../portrait/portraitRules'
+import { localizeVisitorMessage } from './labels'
 
 type VisitorContextValue = {
   visitor: VisitorProfile | null
@@ -41,6 +43,11 @@ type VisitorContextValue = {
   activate: () => Promise<void>
   setPersonalization: (granted: boolean) => Promise<void>
   setGeolocationConsent: (granted: boolean) => Promise<void>
+  updateContact: (input: {
+    email?: string
+    marketingConsent?: boolean
+    clearContact?: boolean
+  }) => Promise<boolean>
   saveAction: (input: {
     type: string
     targetId?: string
@@ -86,7 +93,11 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
     setLoading(true)
     void refresh()
       .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Не удалось загрузить данные')
+        setError(
+          err instanceof Error
+            ? localizeVisitorMessage(err.message)
+            : 'Не удалось загрузить данные',
+        )
       })
       .finally(() => setLoading(false))
   }, [refresh])
@@ -99,7 +110,9 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
       await refresh()
       setFlash('Портрет сохранён. Действия будут учитываться после обновления статистики.')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Активация не удалась')
+      setError(
+        err instanceof Error ? localizeVisitorMessage(err.message) : 'Не удалось создать портрет',
+      )
       throw err
     } finally {
       setSaving(false)
@@ -119,7 +132,11 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
             : 'Персонализация отозвана: персональный след очищен.',
         )
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Не удалось обновить согласие')
+        setError(
+          err instanceof Error
+            ? localizeVisitorMessage(err.message)
+            : 'Не удалось обновить согласие',
+        )
         throw err
       } finally {
         setSaving(false)
@@ -138,16 +155,55 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
         setFlash(
           granted
             ? 'Согласие на геолокацию для разовой проверки «Я в ГЭС-2» записано.'
-            : 'Согласие на геолокацию отозвано. Приложение работает без GPS.',
+            : 'Согласие на геолокацию отозвано. Приложение работает без геолокации.',
         )
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Не удалось обновить согласие GEOLOCATION')
+        setError(
+          err instanceof Error
+            ? localizeVisitorMessage(err.message)
+            : 'Не удалось обновить согласие на геолокацию',
+        )
         throw err
       } finally {
         setSaving(false)
       }
     },
     [refresh],
+  )
+
+  const updateContact = useCallback(
+    async (input: {
+      email?: string
+      marketingConsent?: boolean
+      clearContact?: boolean
+    }) => {
+      if (!visitor?.activated) {
+        setFlash('Сначала создайте портрет.')
+        return false
+      }
+      setSaving(true)
+      setError(null)
+      try {
+        const profile = await updateVisitorContact(input)
+        setVisitor(profile)
+        setFlash(
+          input.clearContact
+            ? 'Контакт удалён. Подписка на подборки отключена.'
+            : 'Контакт сохранён. Письма не отправляются — это демо-форма.',
+        )
+        return true
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? localizeVisitorMessage(err.message)
+            : 'Не удалось сохранить контакт',
+        )
+        return false
+      } finally {
+        setSaving(false)
+      }
+    },
+    [visitor],
   )
 
   const checkIn = useCallback(
@@ -160,7 +216,7 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
       purpose?: string
     }) => {
       if (!canRecordPersonal(visitor)) {
-        setFlash('Сначала сохраните портрет и включите PERSONALIZATION.')
+        setFlash('Сначала создайте портрет и включите персонализацию.')
         return null
       }
       setSaving(true)
@@ -168,10 +224,14 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
       try {
         const result = await checkInVisit(body)
         setStats(await getVisitorStats())
-        setFlash(result.message)
+        setFlash(localizeVisitorMessage(result.message))
         return result
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Не удалось отметить визит')
+        setError(
+          err instanceof Error
+            ? localizeVisitorMessage(err.message)
+            : 'Не удалось отметить визит',
+        )
         setFlash(null)
         return null
       } finally {
@@ -183,7 +243,7 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
 
   const checkOut = useCallback(async () => {
     if (!canRecordPersonal(visitor)) {
-      setFlash('Сначала сохраните портрет и включите PERSONALIZATION.')
+      setFlash('Сначала создайте портрет и включите персонализацию.')
       return null
     }
     setSaving(true)
@@ -195,10 +255,14 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
         result.durationSecondsEstimate != null
           ? ` Оценка длительности: ${Math.round(result.durationSecondsEstimate / 60)} мин (подвыборка, не вся аудитория).`
           : ''
-      setFlash(`${result.message}${duration}`)
+      setFlash(`${localizeVisitorMessage(result.message)}${duration}`)
       return result
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось отметить уход')
+      setError(
+        err instanceof Error
+          ? localizeVisitorMessage(err.message)
+          : 'Не удалось отметить уход',
+      )
       setFlash(null)
       return null
     } finally {
@@ -214,7 +278,7 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
       successMessage?: string
     }) => {
       if (!canRecordPersonal(visitor)) {
-        setFlash('Без активации и согласия PERSONALIZATION действия не сохраняются.')
+        setFlash('Без портрета и согласия на персонализацию действия не сохраняются.')
         return false
       }
       setSaving(true)
@@ -233,7 +297,11 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
         if (input.successMessage) setFlash(input.successMessage)
         return true
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Не удалось сохранить действие')
+        setError(
+          err instanceof Error
+            ? localizeVisitorMessage(err.message)
+            : 'Не удалось сохранить действие',
+        )
         setFlash(null)
         return false
       } finally {
@@ -273,6 +341,7 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
     activate,
     setPersonalization,
     setGeolocationConsent,
+    updateContact,
     saveAction,
     checkIn,
     checkOut,

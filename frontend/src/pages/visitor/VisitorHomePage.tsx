@@ -1,14 +1,23 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import {
+  getVisitorRecommendations,
+  type VisitorRecommendations,
+} from '../../api/client'
 import demoRoutes from '../../data/demoRoutes.json'
 import { Portrait } from '../../portrait/Portrait'
 import {
   PURPOSE_LABELS,
   VISIT_PURPOSES,
+  consentLabel,
   formatEventDate,
+  localizeVisitorMessage,
+  purposeLabel,
   type VisitPurpose,
 } from '../../visitor/labels'
 import { useVisitor } from '../../visitor/VisitorContext'
+
+const PURPOSE_STORAGE_KEY = 'ges2.selectedPurpose'
 
 function isTodayMoscow(iso: string): boolean {
   const fmt = new Intl.DateTimeFormat('en-CA', {
@@ -20,7 +29,20 @@ function isTodayMoscow(iso: string): boolean {
   return fmt.format(new Date(iso)) === fmt.format(new Date())
 }
 
-type GeoOffer = 'idle' | 'offer-voluntary' | 'need-geo-consent'
+type GeoOffer = 'idle' | 'offer-voluntary' | 'need-geo-consent' | 'confirm-purpose'
+type SelectedPurpose = VisitPurpose | 'UNKNOWN' | null
+
+function loadStoredPurpose(): SelectedPurpose {
+  try {
+    const raw = sessionStorage.getItem(PURPOSE_STORAGE_KEY)
+    if (!raw) return null
+    if (raw === 'UNKNOWN') return 'UNKNOWN'
+    if ((VISIT_PURPOSES as readonly string[]).includes(raw)) return raw as VisitPurpose
+  } catch {
+    // ignore
+  }
+  return null
+}
 
 export function VisitorHomePage() {
   const {
@@ -36,29 +58,73 @@ export function VisitorHomePage() {
     checkIn,
     checkOut,
     canRecord,
+    refresh,
   } = useVisitor()
 
   const [geoOffer, setGeoOffer] = useState<GeoOffer>('idle')
   const [geoHint, setGeoHint] = useState<string | null>(null)
+  const [selectedPurpose, setSelectedPurpose] = useState<SelectedPurpose>(() => loadStoredPurpose())
+  const [pendingCheckIn, setPendingCheckIn] = useState<
+    | { voluntary: true }
+    | { latitude: number; longitude: number; accuracyMeters: number }
+    | null
+  >(null)
+  const [recs, setRecs] = useState<VisitorRecommendations | null>(null)
+  const [localPurposeNote, setLocalPurposeNote] = useState<string | null>(null)
 
   const todayEvents = events
     .filter((event) => {
       const start = new Date(event.startsAt).getTime()
       const now = Date.now()
-      // «Сегодня» and near-term demo recommendations
       return isTodayMoscow(event.startsAt) || (start >= now && start - now < 48 * 3600_000)
     })
     .slice(0, 5)
 
-  async function onPurpose(purpose: VisitPurpose) {
+  useEffect(() => {
+    void getVisitorRecommendations()
+      .then(setRecs)
+      .catch(() => setRecs(null))
+  }, [stats, visitor?.consents.PERSONALIZATION, canRecord])
+
+  function rememberPurpose(purpose: SelectedPurpose) {
+    setSelectedPurpose(purpose)
+    try {
+      if (purpose) sessionStorage.setItem(PURPOSE_STORAGE_KEY, purpose)
+      else sessionStorage.removeItem(PURPOSE_STORAGE_KEY)
+    } catch {
+      // ignore
+    }
+  }
+
+  async function onPurpose(purpose: VisitPurpose | 'UNKNOWN') {
+    rememberPurpose(purpose)
+    if (!canRecord) {
+      setLocalPurposeNote(
+        purpose === 'UNKNOWN'
+          ? 'Локально: цель не указана. Сохранится при отметке визита после создания портрета.'
+          : `Локально выбрано: ${purposeLabel(purpose)}. Сохранится при отметке визита после создания портрета.`,
+      )
+      return
+    }
+    if (purpose === 'UNKNOWN') {
+      setLocalPurposeNote('Цель: не указано. При отметке визита подтвердите выбор.')
+      return
+    }
     await saveAction({
       type: 'PURPOSE_SELECTED',
       properties: { purpose },
       successMessage: `Сценарий визита: ${PURPOSE_LABELS[purpose]}`,
     })
+    setLocalPurposeNote(null)
   }
 
   async function onRoute(routeId: string, durationMin: number) {
+    if (!canRecord) {
+      setLocalPurposeNote(
+        `Локально выбран демо-маршрут ${durationMin} мин. Сохранение — после создания портрета.`,
+      )
+      return
+    }
     await saveAction({
       type: 'ROUTE_SELECTED',
       properties: { routeId, durationMin, demo: true },
@@ -66,11 +132,57 @@ export function VisitorHomePage() {
     })
   }
 
+  function purposePayload(): { confirmPurpose: true; purpose?: string } {
+    if (selectedPurpose === 'UNKNOWN') {
+      return { confirmPurpose: true, purpose: 'UNKNOWN' }
+    }
+    if (selectedPurpose) {
+      return { confirmPurpose: true, purpose: selectedPurpose }
+    }
+    return { confirmPurpose: true, purpose: 'UNKNOWN' }
+  }
+
+  async function completeCheckIn(
+    body:
+      | { voluntary: true }
+      | { latitude: number; longitude: number; accuracyMeters: number },
+  ) {
+    const result = await checkIn({ ...body, ...purposePayload() })
+    if (!result) {
+      if (!('voluntary' in body)) {
+        setGeoOffer('offer-voluntary')
+        setGeoHint(
+          'Геопроверка не подтвердила присутствие (неточно / вне радиуса / отказ API). Координаты не сохраняются. Можно отметить визит добровольно.',
+        )
+      }
+      return
+    }
+    setGeoOffer('idle')
+    setGeoHint(null)
+    setPendingCheckIn(null)
+    void refresh()
+    void getVisitorRecommendations().then(setRecs).catch(() => undefined)
+  }
+
+  function beginCheckIn(
+    body:
+      | { voluntary: true }
+      | { latitude: number; longitude: number; accuracyMeters: number },
+  ) {
+    if (selectedPurpose == null) {
+      setPendingCheckIn(body)
+      setGeoOffer('confirm-purpose')
+      setGeoHint('Выберите цель визита или «Не хочу указывать», затем подтвердите отметку.')
+      return
+    }
+    void completeCheckIn(body)
+  }
+
   async function onImAtGes2() {
     setGeoHint(null)
     setGeoOffer('idle')
     if (!canRecord) {
-      setGeoHint('Сначала сохраните портрет — без профиля визит не записывается.')
+      setGeoHint('Сначала создайте портрет — без профиля визит не записывается.')
       return
     }
     if (!visitor?.consents.GEOLOCATION) {
@@ -86,7 +198,9 @@ export function VisitorHomePage() {
   async function requestGeoAndCheckIn() {
     if (!navigator.geolocation) {
       setGeoOffer('offer-voluntary')
-      setGeoHint('Геолокация недоступна в этом браузере. Можно отметить визит добровольно (ниже доказательность).')
+      setGeoHint(
+        'Геолокация недоступна в этом браузере. Можно отметить визит добровольно (ниже доказательность).',
+      )
       return
     }
     if (!window.isSecureContext && window.location.hostname !== 'localhost') {
@@ -100,20 +214,11 @@ export function VisitorHomePage() {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           void (async () => {
-            const result = await checkIn({
+            beginCheckIn({
               latitude: pos.coords.latitude,
               longitude: pos.coords.longitude,
               accuracyMeters: pos.coords.accuracy,
             })
-            if (!result) {
-              setGeoOffer('offer-voluntary')
-              setGeoHint(
-                'Геопроверка не подтвердила присутствие (неточно / вне радиуса / отказ API). Координаты не сохраняются. Можно отметить визит добровольно.',
-              )
-            } else {
-              setGeoOffer('idle')
-              setGeoHint(null)
-            }
             resolve()
           })()
         },
@@ -165,7 +270,7 @@ export function VisitorHomePage() {
               Профиль активен.
               {visitor.consents.PERSONALIZATION
                 ? ' Персональные действия сохраняются.'
-                : ' Без PERSONALIZATION аналитика не пишется.'}
+                : ` Без согласия «${consentLabel('PERSONALIZATION')}» аналитика не пишется.`}
             </p>
             <div className="actions">
               {visitor.consents.PERSONALIZATION ? (
@@ -195,8 +300,8 @@ export function VisitorHomePage() {
         ) : (
           <>
             <p>
-              Гость: показан локальный базовый портрет. Каталог работает без профиля; персональная
-              аналитика появится после сохранения.
+              Гость: показан локальный базовый портрет. Каталог и афиша доступны без профиля;
+              персональная аналитика появится после создания портрета.
             </p>
             <button
               type="button"
@@ -204,7 +309,7 @@ export function VisitorHomePage() {
               disabled={saving}
               onClick={() => void activate()}
             >
-              Сохранить мой портрет
+              Создать мой портрет
             </button>
           </>
         )}
@@ -230,11 +335,33 @@ export function VisitorHomePage() {
         </Link>
       </section>
 
-      <section className="section" aria-labelledby="checkin-heading">
-        <h2 id="checkin-heading">Наблюдаемый визит</h2>
+      <section className="section" aria-labelledby="foryou-heading">
+        <h2 id="foryou-heading">Для вас</h2>
         <p className="muted">
-          Один профиль = один наблюдаемый визит за календарный день (Москва). GPS не равен билету;
-          повторный check-in не увеличивает счётчик. Счётчики входов и билеты — отдельные метрики.
+          {recs?.note ??
+            'Подборка текущих событий. Персонализация появится после действий в профиле.'}
+        </p>
+        {!recs || recs.items.length === 0 ? (
+          <p>Сейчас нет рекомендаций в афише.</p>
+        ) : (
+          <ul className="simple-list">
+            {recs.items.map((item) => (
+              <li key={item.eventId}>
+                <Link to={`/app/events/${item.eventId}`}>{item.title}</Link>
+                <span className="muted"> — {formatEventDate(item.startsAt)}</span>
+                <p className="muted">{item.reasonRu}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="section" aria-labelledby="checkin-heading">
+        <h2 id="checkin-heading">Мой визит</h2>
+        <p className="muted">
+          Один профиль = один наблюдаемый визит за календарный день (Москва). Геолокация не равна
+          билету; повторная отметка не увеличивает счётчик. Счётчики входов и билеты — отдельные
+          метрики.
         </p>
         {stats && canRecord ? (
           <p>
@@ -259,7 +386,7 @@ export function VisitorHomePage() {
             Отметить уход
           </button>
         </div>
-        {geoHint ? <p className="muted">{geoHint}</p> : null}
+        {geoHint ? <p className="muted">{localizeVisitorMessage(geoHint)}</p> : null}
         {geoOffer === 'need-geo-consent' ? (
           <div className="actions">
             <button
@@ -276,7 +403,7 @@ export function VisitorHomePage() {
               disabled={saving}
               onClick={() => {
                 setGeoOffer('offer-voluntary')
-                setGeoHint('Добровольная отметка без GPS (ниже доказательность).')
+                setGeoHint('Добровольная отметка без геолокации (ниже доказательность).')
               }}
             >
               Без геолокации
@@ -288,39 +415,79 @@ export function VisitorHomePage() {
             type="button"
             className="btn"
             disabled={saving || !canRecord}
-            onClick={() =>
-              void checkIn({ voluntary: true }).then((result) => {
-                if (result) {
-                  setGeoOffer('idle')
-                  setGeoHint(null)
-                }
-              })
-            }
+            onClick={() => beginCheckIn({ voluntary: true })}
           >
-            Добровольный check-in без GPS
+            Отметить посещение
           </button>
+        ) : null}
+        {geoOffer === 'confirm-purpose' && pendingCheckIn ? (
+          <div className="panel">
+            <p>Подтвердите цель для этого визита:</p>
+            <div className="chip-grid" role="group" aria-label="Цель визита">
+              {VISIT_PURPOSES.map((purpose) => (
+                <button
+                  key={purpose}
+                  type="button"
+                  className={
+                    selectedPurpose === purpose ? 'btn btn-selected' : 'btn btn-secondary'
+                  }
+                  disabled={saving}
+                  onClick={() => rememberPurpose(purpose)}
+                >
+                  {PURPOSE_LABELS[purpose]}
+                </button>
+              ))}
+              <button
+                type="button"
+                className={
+                  selectedPurpose === 'UNKNOWN' ? 'btn btn-selected' : 'btn btn-secondary'
+                }
+                disabled={saving}
+                onClick={() => rememberPurpose('UNKNOWN')}
+              >
+                Не хочу указывать
+              </button>
+            </div>
+            <button
+              type="button"
+              className="btn"
+              disabled={saving || selectedPurpose == null}
+              onClick={() => void completeCheckIn(pendingCheckIn)}
+            >
+              Подтвердить отметку
+            </button>
+          </div>
         ) : null}
       </section>
 
       <section className="section" aria-labelledby="purpose-heading">
-        <h2 id="purpose-heading">Сценарий визита</h2>
+        <h2 id="purpose-heading">Цель</h2>
         <p className="muted">
           {canRecord
-            ? 'Выбор сохранится в профиле.'
-            : 'Можно выбрать локально; сохранение — после активации.'}
+            ? 'Выбор сохраняется как намерение; к физическому визиту привязывается только при отметке.'
+            : 'Можно выбрать локально до создания портрета; к визиту привяжется при отметке.'}
         </p>
-        <div className="chip-grid" role="group" aria-label="Сценарии визита">
+        {localPurposeNote ? <p className="muted">{localPurposeNote}</p> : null}
+        <div className="chip-grid" role="group" aria-label="Цель визита">
           {VISIT_PURPOSES.map((purpose) => (
             <button
               key={purpose}
               type="button"
-              className="btn btn-secondary"
+              className={selectedPurpose === purpose ? 'btn btn-selected' : 'btn btn-secondary'}
               disabled={saving}
               onClick={() => void onPurpose(purpose)}
             >
               {PURPOSE_LABELS[purpose]}
             </button>
           ))}
+          <button
+            type="button"
+            className={selectedPurpose === 'UNKNOWN' ? 'btn btn-selected' : 'btn btn-secondary'}
+            disabled={saving}
+            onClick={() => void onPurpose('UNKNOWN')}
+          >
+            Не хочу указывать
+          </button>
         </div>
       </section>
 
