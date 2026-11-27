@@ -1,0 +1,8 @@
+# Demo profile for synthetic / presentation runs. Business demo data comes later.
+spring:
+  jpa:
+    show-sql: false
+
+logging:
+  level:
+    ru.ges2.portrait: INFO

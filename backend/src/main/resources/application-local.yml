@@ -1,0 +1,4 @@
+# Local development profile. Override DB_* via environment or .env.
+spring:
+  jpa:
+    show-sql: false

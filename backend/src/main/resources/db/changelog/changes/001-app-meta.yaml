@@ -1,0 +1,28 @@
+databaseChangeLog:
+  - changeSet:
+      id: 001-app-meta
+      author: stage1
+      changes:
+        - createTable:
+            tableName: app_meta
+            columns:
+              - column:
+                  name: meta_key
+                  type: varchar(64)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: meta_value
+                  type: varchar(256)
+                  constraints:
+                    nullable: false
+        - insert:
+            tableName: app_meta
+            columns:
+              - column:
+                  name: meta_key
+                  value: schema_stage
+              - column:
+                  name: meta_value
+                  value: "1"
