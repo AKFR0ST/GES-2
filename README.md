@@ -123,8 +123,9 @@ Full guide: **[docs/deployment.md](docs/deployment.md)** (architecture, first bo
 - Env template: [`.env.vps.example`](.env.vps.example) → `.env.vps` on the server (gitignored)
 - Host Nginx: [`deploy/nginx/ges2.conf`](deploy/nginx/ges2.conf) — `/` → `/app`, SPA + `/api` proxy
 - CI: [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) — tests on `main`; deploy **only** after green **and** when `VPS_*` secrets exist
-- Trusted cert for bare IP `95.56.251.100` is typically unavailable via Let’s Encrypt — use a real DNS name when you have one; temporary HTTP needs `GES2_COOKIE_SECURE=false` (see deployment doc caveats)
-- **Do not claim the VPS is live** until SSH-verified after secrets/DNS; packaging ≠ activation
+- Live HTTPS (when DNS/Certbot configured on the VPS): `https://ges2.95-56-251-100.sslip.io/` — see [docs/deployment.md](docs/deployment.md)
+- Bare IP alone has no trusted LE cert; temporary HTTP needs `GES2_COOKIE_SECURE=false` (deployment doc caveats)
+- Packaging ≠ activation: claim live URLs only after SSH-verified deploy
 
 ## Vs mockups / design
 

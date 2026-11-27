@@ -13,7 +13,8 @@
 | Same-origin mutation filter for cookie POSTs | Ready |
 | Docs: demo script, metrics, E2E checklist, README | Ready |
 | Honest “not production / not certified” wording | Ready |
-| VPS packaging (compose/nginx/Actions/docs) | Ready in repo — **VPS not claimed live** until human SSH + secrets |
+| VPS packaging (compose/nginx/Actions/docs) | Ready in repo |
+| Live VPS HTTPS (`ges2.95-56-251-100.sslip.io`) | Configured on host (Certbot + `GES2_COOKIE_SECURE=true`); see `docs/deployment.md` |
 
 ## P1 (nice for defense)
 
@@ -24,7 +25,7 @@
 | Live GigaChat | Optional; templates without key |
 | Achievements (Stage 7 D) | Not shipped (not approved) |
 | Figma / PDF / video | Team-owned — not created in this stage |
-| Live VPS + GitHub deploy secrets | **Awaiting user permission** (keys, DNS, `VPS_*` secrets) |
+| Live VPS HTTPS | Done on host (sslip.io + Certbot); CI `VPS_*` secrets still optional for automated deploys |
 
 ## Done this stage
 
@@ -72,10 +73,10 @@ SPRING_PROFILES_ACTIVE=demo docker compose up --build
 - Demo geofence is configurable fiction until survey
 - GPS coords never stored/logged; voluntary check-in is weaker evidence
 - Unique physical visitors need justified frequency — else unavailable
-- Bare-IP HTTP: no trusted LE cert by default; admin via SSH tunnel preferred
+- Prefer HTTPS name over bare-IP HTTP; mobile geo still needs device check
 
 ## Open blockers / questions
 
 1. **Docker absent** in agent VM — compose smoke deferred
-2. **VPS secrets / deploy key / DNS** — human steps in `docs/deployment.md`; CI deploy inactive until `VPS_*` secrets exist
-3. Whether jury Wi‑Fi allows HTTPS for geo / Web Share
+2. **CI `VPS_*` secrets / deploy key** — optional for automated pull+rebuild; HTTPS live independently
+3. Whether jury Wi‑Fi / mobile browsers allow geo / Web Share over the sslip HTTPS name

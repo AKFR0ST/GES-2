@@ -4,7 +4,7 @@ Hackathon prototype packaging for a single VPS. This is **not** production certi
 
 **Honesty:** packaging and CI workflow files in the repo do **not** mean the VPS is live. A live claim requires SSH verification after secrets/DNS are configured by a human.
 
-Target host referenced in ops notes: bare IP `95.56.251.100` (no domain invented here).
+Target host referenced in ops notes: bare IP `95.56.251.100`. Live HTTPS name (configured on the VPS): `ges2.95-56-251-100.sslip.io` (DNS A → that IP; not invented in docs before it existed).
 
 ## Architecture
 
@@ -106,9 +106,29 @@ Trusted TLS certificates for a **bare IP** such as `95.56.251.100` are typically
 | Geolocation / some PWA features limited | Browsers often require secure context (HTTPS) |
 | Do not claim production security | Prototype packaging only |
 
-### Domain + DNS path (when you have a name)
+### Live HTTPS (sslip.io on this VPS)
 
-This repo **does not invent a domain**. When you own a DNS name:
+Configured on the host (not baked into git secrets):
+
+| Item | Value |
+|------|-------|
+| DNS | `ges2.95-56-251-100.sslip.io` → `95.56.251.100` |
+| Cert | Let’s Encrypt via Certbot (`certbot --nginx`), HTTP→HTTPS redirect |
+| Cookie | `GES2_COOKIE_SECURE=true` in server `.env.vps`; recreate backend after flip |
+| Proto | Host Nginx sets `X-Forwarded-Proto`; frontend container Nginx must **preserve** it (not overwrite with `$scheme`) |
+
+Public URLs:
+
+- https://ges2.95-56-251-100.sslip.io/app
+- https://ges2.95-56-251-100.sslip.io/canvas
+- https://ges2.95-56-251-100.sslip.io/dashboard
+- https://ges2.95-56-251-100.sslip.io/api/health
+
+Bare IP `http://95.56.251.100/` may still hit the same host site; prefer the HTTPS name. Geolocation / some PWA features still need a real mobile check on jury Wi‑Fi.
+
+### Domain + DNS path (generic)
+
+This repo **does not invent a domain**. When you point another DNS name at the host:
 
 1. Create an **A** (or AAAA) record pointing to `95.56.251.100`.
 2. Wait for DNS propagation; confirm with `dig` / `nslookup`.
