@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +33,8 @@ class SensorImportServiceTest {
   void setUp() {
     Ges2Properties properties = new Ges2Properties();
     service = new SensorImportService(repository, properties);
+    when(repository.findBySourceOrderByIntervalStartAsc(any())).thenReturn(List.of());
+    when(repository.findDistinctSources()).thenReturn(List.of("demo-counter"));
   }
 
   @Test
@@ -52,6 +55,35 @@ class SensorImportServiceTest {
     assertThat(result.accepted()).isEqualTo(1);
     assertThat(result.errors()).hasSize(2);
     verify(repository, times(1)).save(any(SensorReading.class));
+  }
+
+  @Test
+  void rejectsOverlappingNewIntervals() {
+    SensorReading existing =
+        new SensorReading(
+            UUID.randomUUID(),
+            "demo-counter",
+            "i1",
+            Instant.parse("2026-11-27T08:00:00Z"),
+            Instant.parse("2026-11-27T10:00:00Z"),
+            10,
+            8);
+    when(repository.findBySourceAndExternalId(eq("demo-counter"), any()))
+        .thenReturn(Optional.empty());
+    when(repository.findBySourceOrderByIntervalStartAsc("demo-counter"))
+        .thenReturn(List.of(existing));
+
+    String csv =
+        """
+        external_id,interval_start,interval_end,entrances,exits
+        i2,2026-11-27T09:00:00Z,2026-11-27T11:00:00Z,5,5
+        """;
+
+    ImportResultResponse result = service.importCsv(csv, null);
+
+    assertThat(result.accepted()).isZero();
+    assertThat(result.errors().get(0)).contains("overlaps");
+    verify(repository, never()).save(any());
   }
 
   @Test

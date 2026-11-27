@@ -449,26 +449,40 @@ public class AnalyticsMetricsService {
 
   private List<PopularEventMetric> buildPopularEvents(List<Activity> activities) {
     Map<String, long[]> counts = new LinkedHashMap<>();
+    // Favorites: current-state membership per visitor+event within the period sample.
+    Map<String, Boolean> favoriteState = new LinkedHashMap<>();
     for (Activity activity : activities) {
       if (activity.getTargetId() == null) {
         continue;
       }
       ActivityType type = activity.getType();
+      if (type == ActivityType.EVENT_FAVORITED || type == ActivityType.EVENT_UNFAVORITED) {
+        String key = activity.getVisitorId() + "|" + activity.getTargetId();
+        favoriteState.put(key, type == ActivityType.EVENT_FAVORITED);
+        continue;
+      }
       if (type != ActivityType.EVENT_VIEWED
-          && type != ActivityType.EVENT_FAVORITED
           && type != ActivityType.EVENT_REGISTERED
           && type != ActivityType.EVENT_PURCHASE_INTENT
           && type != ActivityType.EVENT_ATTENDED) {
         continue;
       }
-      long[] c = counts.computeIfAbsent(activity.getTargetId(), id -> new long[4]);
+      long[] c = counts.computeIfAbsent(activity.getTargetId(), id -> new long[5]);
       switch (type) {
         case EVENT_VIEWED -> c[0]++;
-        case EVENT_FAVORITED -> c[1]++;
         case EVENT_REGISTERED -> c[2]++;
         case EVENT_PURCHASE_INTENT -> c[3]++;
+        case EVENT_ATTENDED -> c[4]++;
         default -> {}
       }
+    }
+    for (Map.Entry<String, Boolean> entry : favoriteState.entrySet()) {
+      if (!Boolean.TRUE.equals(entry.getValue())) {
+        continue;
+      }
+      String eventId = entry.getKey().substring(entry.getKey().indexOf('|') + 1);
+      long[] c = counts.computeIfAbsent(eventId, id -> new long[5]);
+      c[1]++;
     }
     Map<String, CulturalEvent> events =
         eventRepository.findAll().stream()
@@ -476,8 +490,19 @@ public class AnalyticsMetricsService {
     return counts.entrySet().stream()
         .sorted(
             (a, b) -> {
-              long sa = a.getValue()[0] + 3L * a.getValue()[1] + 5L * a.getValue()[2] + 5L * a.getValue()[3];
-              long sb = b.getValue()[0] + 3L * b.getValue()[1] + 5L * b.getValue()[2] + 5L * b.getValue()[3];
+              // VIEW 1 < FAVORITE 2 < REGISTER/PURCHASE 3 < ATTENDED 5
+              long sa =
+                  a.getValue()[0]
+                      + 2L * a.getValue()[1]
+                      + 3L * a.getValue()[2]
+                      + 3L * a.getValue()[3]
+                      + 5L * a.getValue()[4];
+              long sb =
+                  b.getValue()[0]
+                      + 2L * b.getValue()[1]
+                      + 3L * b.getValue()[2]
+                      + 3L * b.getValue()[3]
+                      + 5L * b.getValue()[4];
               int cmp = Long.compare(sb, sa);
               return cmp != 0 ? cmp : a.getKey().compareTo(b.getKey());
             })
@@ -493,7 +518,8 @@ public class AnalyticsMetricsService {
                   c[1],
                   c[2],
                   c[3],
-                  "Interest/interactions — not zone load or physical attendance.");
+                  c[4],
+                  "Interest/interactions — ATTENDED is ticket-validated; not zone load.");
             })
         .toList();
   }

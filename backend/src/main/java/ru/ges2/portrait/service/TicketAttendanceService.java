@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,7 +17,8 @@ import ru.ges2.portrait.repository.ActivityRepository;
 
 /**
  * Trusted VALIDATED ticket with a known visitor link may create/update an observed visit and emit
- * EVENT_ATTENDED exactly once. Registration/purchase alone never confirm physical attendance.
+ * EVENT_ATTENDED. Dedupes by ticket source+external id (not only visitor+event) so repeat sessions
+ * can still attend, while re-import of the same ticket does not bump metrics.
  */
 @Service
 public class TicketAttendanceService {
@@ -49,7 +51,8 @@ public class TicketAttendanceService {
             .anyMatch(
                 a ->
                     a.getType() == ActivityType.EVENT_ATTENDED
-                        && ticket.getEventId().equals(a.getTargetId()));
+                        && ticket.getEventId().equals(a.getTargetId())
+                        && sameTicketIdentity(a, ticket));
     if (already) {
       return;
     }
@@ -68,5 +71,12 @@ public class TicketAttendanceService {
             ticket.getOccurredAt() != null ? ticket.getOccurredAt() : clock.instant());
     activity.setVisitId(visit.getId());
     activityRepository.save(activity);
+  }
+
+  private static boolean sameTicketIdentity(Activity activity, TicketRecord ticket) {
+    Object source = activity.getProperties().get("ticketSource");
+    Object externalId = activity.getProperties().get("externalTicketId");
+    return Objects.equals(String.valueOf(source), ticket.getSource())
+        && Objects.equals(String.valueOf(externalId), ticket.getExternalTicketId());
   }
 }

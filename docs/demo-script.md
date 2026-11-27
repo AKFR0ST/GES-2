@@ -14,21 +14,21 @@ Prototype «Живой портрет ГЭС-2». Data may be **ARTIFICIAL / DEM
 
 | Time | Action | What to show |
 |------|--------|----------------|
-| 0:00 | `/app` guest | Catalog / today events **without** registration |
-| 0:25 | Save portrait | Profile activates; cookie set; personal SVG changes after actions |
-| 0:45 | Event → favorite / route | Portrait density/shapes update; say «computed from actions» |
-| 1:05 | Open `/canvas` on second device/window | Collective frame polls ~2.5s; **no IDs/emails**; ARTIFICIAL label |
-| 1:25 | «Я в ГЭС-2» | Prefer **voluntary** check-in if geo denied; say demo geofence / self-report — **coords not stored** |
-| 1:45 | `/dashboard` login | Observed visit appears for Moscow day; KPIs from SQL |
-| 2:10 | Segments + recommendations | Goals incl. UNKNOWN; top-3 events; sparse → honest general picks |
-| 2:25 | Drop sensor CSV / re-import | Counter KPI rises; **idempotent** — no doubles on re-import |
-| 2:40 | CSV CRM (consent only) | Export only email + MARKETING; `@example.invalid` in demo |
+| 0:00 | `/app` guest | Catalog / «Сегодня» **without** registration |
+| 0:25 | «Создать мой портрет» | Profile activates; cookie set; personal SVG changes after actions |
+| 0:40 | Цель / маршрут / избранное | Portrait layers update; «Для вас» refreshes |
+| 1:00 | Open `/canvas` on second device/window | Collective frame polls ~2.5s; **no IDs/emails**; ARTIFICIAL label |
+| 1:20 | Цель ART → «Отметить посещение» | Confirm purpose; visit ART; same-day repeat ≠ extra visit; **coords not stored** |
+| 1:40 | `/dashboard` login | Observed visit + ART goal; KPIs from SQL |
+| 2:00 | Portrait «Не пропустите интересное» | Email `@example.invalid` + marketing; CRM then revoke |
+| 2:20 | Segments + marketer recommendations | Goals incl. UNKNOWN; visitor picks are cookie API |
+| 2:40 | Sensor CSV / re-import | Counter rises; overlaps rejected; **idempotent** |
 | 2:55 | Close | Limits: 1 profile×day visit; counters ≠ unique people; not production |
 
 ## Fallback without jury phones
 
 - One laptop: `/app` in a narrow window (~390px) + `/canvas` fullscreen + `/dashboard` in another tab.
-- Skip geo: use voluntary «отметить визит» — labeled lower evidence.
+- Skip geo: use voluntary «Отметить посещение» — labeled lower evidence; still confirm purpose.
 - Skip live import: show already-seeded 14-day scenario KPIs; mention inbox emulator.
 - No LLM key: AI button returns **TEMPLATE** insights — say so.
 
@@ -44,11 +44,12 @@ Prototype «Живой портрет ГЭС-2». Data may be **ARTIFICIAL / DEM
 | Action | Changes | Does **not** change |
 |--------|---------|---------------------|
 | Favorite / view | Canvas interactions; popular events; personal SVG | Counter entrances; unique physical visitors |
-| Check-in (voluntary/geo) | Observed digital visits; evidence breakdown; goals if purpose set | Raw counter; tickets |
+| Check-in (voluntary/geo) + confirmed purpose | Observed digital visits; evidence; visit goal / UNKNOWN | Raw counter; tickets; PURPOSE_SELECTED alone |
+| Contact + MARKETING | CRM-reachable row | Public canvas (no email) |
 | Sensor CSV import | Raw entrances; corrected estimate (if demo p); coverage denominator | Observed visits count |
 | Ticket VALIDATED + linked visitor | Ticket event stats; may raise visit evidence / EVENT_ATTENDED once | Summing into counter entrances |
 | CRM export | Download file only | Segment sizes |
 
 ## Edge lines to mention if asked
 
-Reload cookie stays; geo deny → voluntary path; network blip → canvas keeps last frame; empty period → 0/«н/д» from SQL; unauthorized `/api/analytics` → 401; event `eventId` idempotency prevents duplicate activities.
+Reload cookie stays; geo deny → voluntary path; network blip → canvas keeps last frame; empty period → 0/«н/д» from SQL; unauthorized `/api/analytics` → 401; semantic activity dedupe + eventId idempotency prevent inflation.

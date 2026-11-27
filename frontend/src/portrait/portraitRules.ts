@@ -25,6 +25,18 @@ export type PortraitRules = {
   favoriteBoost: number
   /** Confirmed visits (Stage 5) change composition more strongly. No fake attendance. */
   visitBoost: number
+  /** Layer budgets when countsByCategory is empty — actions still draw. */
+  layers: {
+    baseElements: number
+    purposeLines: number
+    routeArrows: number
+    artworkDetails: number
+    visitRects: number
+    favoriteAccents: number
+    registerExpressive: number
+    attendedMajor: number
+    viewSmall: number
+  }
   /** Extra elements from non-category actions (views, scans, routes…). */
   actionExtras: Record<string, number>
 }
@@ -45,14 +57,27 @@ export const portraitRules: PortraitRules = {
   },
   favoriteBoost: 0.55,
   visitBoost: 1.8,
+  layers: {
+    baseElements: 3,
+    purposeLines: 2,
+    routeArrows: 2,
+    artworkDetails: 3,
+    visitRects: 3,
+    favoriteAccents: 2,
+    registerExpressive: 2,
+    attendedMajor: 3,
+    viewSmall: 2,
+  },
   actionExtras: {
     EVENT_VIEWED: 0.15,
     EVENT_REGISTERED: 0.35,
     EVENT_PURCHASE_INTENT: 0.35,
+    EVENT_ATTENDED: 0.9,
     ARTWORK_VIEWED: 0.1,
     ARTWORK_SCANNED: 0.4,
     PURPOSE_SELECTED: 0.2,
     ROUTE_SELECTED: 0.25,
     PORTRAIT_SHARED: 0.2,
+    EVENT_FAVORITED: 0.3,
   },
 }

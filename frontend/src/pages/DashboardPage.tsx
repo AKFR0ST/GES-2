@@ -321,7 +321,7 @@ export function DashboardPage() {
                 {analytics.popularEvents.map((ev) => (
                   <li key={ev.eventId}>
                     {ev.title}: просмотры {ev.views}, избранное {ev.favorites}, регистрации{' '}
-                    {ev.registrations}, покупки {ev.purchases}
+                    {ev.registrations}, покупки {ev.purchases}, посещения {ev.attended ?? 0}
                   </li>
                 ))}
               </ul>

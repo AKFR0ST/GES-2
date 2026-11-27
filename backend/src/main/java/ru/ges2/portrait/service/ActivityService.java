@@ -1,7 +1,12 @@
 package ru.ges2.portrait.service;
 
 import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -22,8 +27,16 @@ import ru.ges2.portrait.repository.ActivityRepository;
 import ru.ges2.portrait.repository.ArtworkRepository;
 import ru.ges2.portrait.repository.CulturalEventRepository;
 
+/**
+ * Client activity recording with semantic dedupe so portrait/analytics are not inflated by spam
+ * clicks. Identity key {@code eventId} remains idempotent; additional rules collapse meaningful
+ * duplicates to the prior row ({@code duplicate=true}).
+ */
 @Service
 public class ActivityService {
+
+  public static final ZoneId MOSCOW = ZoneId.of("Europe/Moscow");
+  private static final long VIEW_WINDOW_MINUTES = 15;
 
   private final VisitorService visitorService;
   private final ActivityRepository activityRepository;
@@ -71,6 +84,11 @@ public class ActivityService {
       return resolveDuplicate(existing.get(), visitor.getId(), request, properties);
     }
 
+    Optional<Activity> semantic = findSemanticDuplicate(visitor.getId(), request, properties);
+    if (semantic.isPresent()) {
+      return ActivityResponse.from(semantic.get(), true);
+    }
+
     Activity activity =
         new Activity(
             request.eventId(),
@@ -83,6 +101,7 @@ public class ActivityService {
     try {
       return ActivityResponse.from(activityRepository.saveAndFlush(activity), false);
     } catch (DataIntegrityViolationException ex) {
+      // Do not continue a failed transaction — re-read after conflict.
       Activity raced =
           activityRepository
               .findById(request.eventId())
@@ -94,6 +113,55 @@ public class ActivityService {
                           "Activity id conflict under concurrent write"));
       return resolveDuplicate(raced, visitor.getId(), request, properties);
     }
+  }
+
+  private Optional<Activity> findSemanticDuplicate(
+      UUID visitorId, RecordActivityRequest request, Map<String, Object> properties) {
+    List<Activity> history = activityRepository.findByVisitorIdOrderByOccurredAtAsc(visitorId);
+    Instant now = clock.instant();
+    LocalDate today = LocalDate.now(clock.withZone(MOSCOW));
+
+    return switch (request.type()) {
+      case EVENT_VIEWED ->
+          history.stream()
+              .filter(a -> a.getType() == ActivityType.EVENT_VIEWED)
+              .filter(a -> Objects.equals(a.getTargetId(), request.targetId()))
+              .filter(a -> a.getOccurredAt().isAfter(now.minus(VIEW_WINDOW_MINUTES, ChronoUnit.MINUTES)))
+              .reduce((first, second) -> second);
+      case EVENT_REGISTERED, EVENT_PURCHASE_INTENT ->
+          history.stream()
+              .filter(a -> a.getType() == request.type())
+              .filter(a -> Objects.equals(a.getTargetId(), request.targetId()))
+              .reduce((first, second) -> second);
+      case ARTWORK_SCANNED ->
+          history.stream()
+              .filter(a -> a.getType() == ActivityType.ARTWORK_SCANNED)
+              .filter(a -> Objects.equals(a.getTargetId(), request.targetId()))
+              .filter(
+                  a ->
+                      a.getOccurredAt()
+                          .atZone(MOSCOW)
+                          .toLocalDate()
+                          .equals(today))
+              .reduce((first, second) -> second);
+      case PURPOSE_SELECTED -> {
+        Object purpose = properties.get("purpose");
+        yield history.stream()
+            .filter(a -> a.getType() == ActivityType.PURPOSE_SELECTED)
+            .filter(a -> Objects.equals(a.getProperties().get("purpose"), purpose))
+            .filter(a -> a.getOccurredAt().isAfter(now.minus(VIEW_WINDOW_MINUTES, ChronoUnit.MINUTES)))
+            .reduce((first, second) -> second);
+      }
+      case ROUTE_SELECTED -> {
+        Object routeId = properties.get("routeId");
+        yield history.stream()
+            .filter(a -> a.getType() == ActivityType.ROUTE_SELECTED)
+            .filter(a -> Objects.equals(a.getProperties().get("routeId"), routeId))
+            .filter(a -> a.getOccurredAt().isAfter(now.minus(VIEW_WINDOW_MINUTES, ChronoUnit.MINUTES)))
+            .reduce((first, second) -> second);
+      }
+      default -> Optional.empty();
+    };
   }
 
   private ActivityResponse resolveDuplicate(

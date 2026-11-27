@@ -5,6 +5,7 @@ import {
   guestPortraitInput,
   type PortraitInput,
 } from './portraitGenerator'
+import { portraitRules } from './portraitRules'
 
 function baseInput(overrides: Partial<PortraitInput> = {}): PortraitInput {
   return {
@@ -23,6 +24,24 @@ function baseInput(overrides: Partial<PortraitInput> = {}): PortraitInput {
     visits: 0,
     ...overrides,
   }
+}
+
+function sceneSignature(input: PortraitInput): string {
+  const scene = generatePortrait(input)
+  return scene.elements
+    .map((el) => {
+      if (el.type === 'rect') {
+        return `${el.id}:${el.type}:${el.width.toFixed(2)}:${el.strokeWidth}`
+      }
+      if (el.type === 'circle') {
+        return `${el.id}:${el.type}:${el.r.toFixed(2)}:${el.strokeWidth}`
+      }
+      if (el.type === 'line') {
+        return `${el.id}:${el.type}:${el.x1.toFixed(1)}:${el.strokeWidth}`
+      }
+      return `${el.id}:${el.type}:${el.strokeWidth}`
+    })
+    .join('|')
 }
 
 describe('portraitGenerator', () => {
@@ -81,5 +100,67 @@ describe('portraitGenerator', () => {
     const a = createRng(123)
     const b = createRng(123)
     expect([a(), a(), a()]).toEqual([b(), b(), b()])
+  })
+
+  it('changes SVG scene for purpose with empty countsByCategory', () => {
+    const empty = sceneSignature(baseInput())
+    const purpose = sceneSignature(
+      baseInput({
+        countsByAction: { PURPOSE_SELECTED: 1 },
+      }),
+    )
+    expect(purpose).not.toEqual(empty)
+    expect(generatePortrait(baseInput({ countsByAction: { PURPOSE_SELECTED: 1 } })).elements.some((el) =>
+      el.id.startsWith('purpose-'),
+    )).toBe(true)
+  })
+
+  it('changes SVG scene for route, favorite, attended with empty categories', () => {
+    const empty = sceneSignature(baseInput())
+    const route = sceneSignature(baseInput({ countsByAction: { ROUTE_SELECTED: 1 } }))
+    const fav = sceneSignature(baseInput({ countsByAction: { EVENT_FAVORITED: 1 } }))
+    const attended = sceneSignature(baseInput({ countsByAction: { EVENT_ATTENDED: 1 } }))
+    const visit = sceneSignature(baseInput({ visits: 1 }))
+    expect(route).not.toEqual(empty)
+    expect(fav).not.toEqual(empty)
+    expect(attended).not.toEqual(empty)
+    expect(visit).not.toEqual(empty)
+  })
+
+  it('reload-stable: same action input yields identical scene', () => {
+    const input = baseInput({
+      countsByAction: {
+        PURPOSE_SELECTED: 1,
+        ROUTE_SELECTED: 1,
+        EVENT_VIEWED: 2,
+        ARTWORK_SCANNED: 1,
+        EVENT_ATTENDED: 1,
+      },
+      visits: 1,
+    })
+    expect(generatePortrait(input)).toEqual(generatePortrait(input))
+  })
+
+  it('mutates existing elements at density cap instead of growing forever', () => {
+    const heavy = baseInput({
+      countsByCategory: {
+        EXHIBITION: 20,
+        PERFORMANCE: 20,
+        GAME: 20,
+        WORKSHOP: 20,
+        MEDIATOR_TOUR: 20,
+      },
+      countsByAction: {
+        EVENT_ATTENDED: 5,
+        EVENT_FAVORITED: 5,
+        EVENT_REGISTERED: 5,
+        ARTWORK_SCANNED: 5,
+        PURPOSE_SELECTED: 3,
+        ROUTE_SELECTED: 3,
+      },
+      visits: 10,
+    })
+    const scene = generatePortrait(heavy)
+    expect(scene.elements.length).toBeLessThanOrEqual(portraitRules.densityCap)
   })
 })

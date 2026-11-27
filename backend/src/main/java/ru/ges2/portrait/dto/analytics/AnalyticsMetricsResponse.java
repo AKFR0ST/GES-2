@@ -89,6 +89,7 @@ public record AnalyticsMetricsResponse(
       long favorites,
       long registrations,
       long purchases,
+      long attended,
       String note) {}
 
   public record DataQuality(

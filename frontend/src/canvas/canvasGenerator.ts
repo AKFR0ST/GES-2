@@ -20,6 +20,11 @@ export type CanvasInput = {
   countsByAction: Record<string, number>
   /** Null/undefined until Stage 5 — never treat interactions as visits. */
   estimatedTotalVisits: number | null
+  /**
+   * Optional revision string from the API. Used only for at-cap mutations so new published
+   * revisions still change the scene without reshuffling every poll.
+   */
+  revision?: string | null
 }
 
 export type CanvasScene = {
@@ -29,6 +34,7 @@ export type CanvasScene = {
   /** Scene-level saturation from interactions (and later visits). Not baked into geometry. */
   opacity: number
   elements: SvgPrimitive[]
+  saturated: boolean
 }
 
 function saturationOpacity(input: CanvasInput, rules: CanvasRules): number {
@@ -87,9 +93,75 @@ function makePrimitive(
   }
 }
 
+function mutateAtCap(
+  elements: SvgPrimitive[],
+  input: CanvasInput,
+  rules: CanvasRules,
+): SvgPrimitive[] {
+  const salt = input.revision ?? `i:${input.interactions}|v:${input.estimatedTotalVisits ?? 0}`
+  const pressure =
+    input.interactions +
+    Object.values(input.countsByAction).reduce((a, b) => a + b, 0) +
+    (input.estimatedTotalVisits ?? 0)
+  if (pressure <= 0 || elements.length === 0) return elements
+
+  const mutateCount = Math.min(elements.length, 2 + Math.floor(pressure % 7))
+  const out = elements.map((el) => ({ ...el }))
+  for (let i = 0; i < mutateCount; i++) {
+    const rng = createRng(mixSeed(input.seed, `sat:${salt}:${i}`))
+    const idx = Math.floor(rng() * out.length)
+    const el = out[idx]
+    const strokeBump = 0.3 + rng() * 1.4
+    const opacity = clamp((el.opacity ?? 1) * (0.7 + rng() * 0.45), 0.3, 1)
+    const pulse = 0.85 + 0.15 * Math.sin((mixSeed(input.seed, salt + i) % 360) * (Math.PI / 180))
+    switch (el.type) {
+      case 'rect':
+        out[idx] = {
+          ...el,
+          width: el.width * (0.82 + rng() * 0.45),
+          height: el.height * (0.82 + rng() * 0.45),
+          strokeWidth: rules.stroke.thin + strokeBump,
+          opacity: opacity * pulse,
+        }
+        break
+      case 'line': {
+        const dx = (rng() - 0.5) * 18
+        const dy = (rng() - 0.5) * 18
+        out[idx] = {
+          ...el,
+          x1: el.x1 + dx,
+          y1: el.y1 + dy,
+          x2: el.x2 - dx,
+          y2: el.y2 - dy,
+          strokeWidth: rules.stroke.thin + strokeBump,
+          opacity: opacity * pulse,
+        }
+        break
+      }
+      case 'circle':
+        out[idx] = {
+          ...el,
+          r: el.r * (0.75 + rng() * 0.55),
+          strokeWidth: rules.stroke.thin + strokeBump,
+          opacity: opacity * pulse,
+        }
+        break
+      case 'path':
+        out[idx] = {
+          ...el,
+          strokeWidth: rules.stroke.thin + strokeBump,
+          opacity: opacity * pulse,
+        }
+        break
+    }
+  }
+  return out
+}
+
 /**
  * Collective composition: categories → shapes, interactions → density/opacity,
- * stable ids/positions from day seed + category index. Cap element count.
+ * stable ids/positions from day seed + category index. Cap element count; at cap,
+ * new published revisions mutate size/thickness/orientation/opacity.
  */
 export function generateCanvas(
   input: CanvasInput,
@@ -131,6 +203,25 @@ export function generateCanvas(
     }
   }
 
+  // Sensor counters alone can feed a non-empty canvas (honest counter field, not digital visits).
+  if (
+    elements.length === 0 &&
+    input.estimatedTotalVisits != null &&
+    input.estimatedTotalVisits > 0
+  ) {
+    const sensorAmbient = clamp(
+      Math.floor(Math.sqrt(input.estimatedTotalVisits) * rules.visitDensity),
+      2,
+      Math.min(10, rules.densityCap),
+    )
+    for (let i = 0; i < sensorAmbient; i++) {
+      const id = `c-sensor-${i}`
+      const rng = createRng(mixSeed(input.seed, `sensor:${i}`))
+      const kind: CategoryKind = i % 3 === 0 ? 'rect' : i % 3 === 1 ? 'line' : 'circle'
+      elements.push(makePrimitive(kind, id, rng, rules))
+    }
+  }
+
   // Quiet empty day frame — not a personal portrait, not a visit claim.
   if (elements.length === 0) {
     elements.push(
@@ -149,11 +240,19 @@ export function generateCanvas(
     )
   }
 
+  const actionPressure = Object.values(input.countsByAction).reduce((a, b) => a + b, 0)
+  const saturated =
+    elements.length >= rules.densityCap ||
+    (elements.length >= Math.min(40, rules.densityCap) &&
+      (input.interactions >= rules.densityCap || actionPressure >= rules.densityCap))
+  const finalElements = saturated ? mutateAtCap(elements, input, rules) : elements
+
   return {
     size: rules.size,
     background: rules.palette.bg,
     foreground: rules.palette.fg,
     opacity,
-    elements,
+    elements: finalElements,
+    saturated,
   }
 }

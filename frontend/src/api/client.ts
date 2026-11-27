@@ -85,6 +85,41 @@ export async function activateVisitor(email?: string): Promise<VisitorProfile> {
   return parseJson(response)
 }
 
+export async function updateVisitorContact(body: {
+  email?: string
+  marketingConsent?: boolean
+  clearContact?: boolean
+}): Promise<VisitorProfile> {
+  const response = await fetch('/api/visitor/contact', {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  return parseJson(response)
+}
+
+export type VisitorRecommendations = {
+  generatedAt: string
+  personalized: boolean
+  mode: string
+  note: string
+  items: Array<{
+    eventId: string
+    title: string
+    startsAt: string
+    tags: string[]
+    reasonRu: string
+  }>
+}
+
+export async function getVisitorRecommendations(): Promise<VisitorRecommendations> {
+  const response = await fetch('/api/visitor/recommendations', {
+    credentials: 'include',
+  })
+  return parseJson(response)
+}
+
 export async function updateConsent(
   type: string,
   granted: boolean,

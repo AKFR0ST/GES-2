@@ -55,7 +55,7 @@ public class VisitorStatsService {
     Map<String, Integer> countsByCategory = new LinkedHashMap<>();
 
     for (ActivityType type : ActivityType.values()) {
-      if (type.isClientAllowed()) {
+      if (type.isClientAllowed() || type == ActivityType.EVENT_ATTENDED) {
         countsByAction.put(type.name(), 0);
       }
     }
@@ -101,7 +101,7 @@ public class VisitorStatsService {
     Map<String, Integer> countsByAction = new LinkedHashMap<>();
     Map<String, Integer> countsByCategory = new LinkedHashMap<>();
     for (ActivityType type : ActivityType.values()) {
-      if (type.isClientAllowed()) {
+      if (type.isClientAllowed() || type == ActivityType.EVENT_ATTENDED) {
         countsByAction.put(type.name(), 0);
       }
     }
@@ -136,11 +136,15 @@ public class VisitorStatsService {
       return;
     }
     switch (activity.getType()) {
-      case EVENT_VIEWED, EVENT_REGISTERED, EVENT_PURCHASE_INTENT ->
+      case EVENT_VIEWED, EVENT_REGISTERED, EVENT_PURCHASE_INTENT, EVENT_ATTENDED ->
           eventRepository
               .findById(activity.getTargetId())
               .map(CulturalEvent::getCategory)
-              .ifPresent(category -> countsByCategory.merge(category.name(), 1, Integer::sum));
+              .ifPresent(
+                  category -> {
+                    int bump = activity.getType() == ActivityType.EVENT_ATTENDED ? 2 : 1;
+                    countsByCategory.merge(category.name(), bump, Integer::sum);
+                  });
       default -> {
         // artwork / purpose / route do not map to event categories
       }

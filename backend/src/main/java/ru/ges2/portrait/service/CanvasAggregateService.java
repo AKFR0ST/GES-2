@@ -68,22 +68,33 @@ public class CanvasAggregateService {
     Set<java.util.UUID> profiles = new LinkedHashSet<>();
     int rawInteractions = 0;
 
+    // Favorite toggle loops: keep only the latest FAVORITED/UNFAVORITED state per visitor+target
+    // within the day, then count membership once (same spirit as personal stats).
+    Map<String, Boolean> favoriteState = new LinkedHashMap<>();
+    Map<String, Activity> favoriteSample = new LinkedHashMap<>();
     for (Activity activity : activities) {
       profiles.add(activity.getVisitorId());
-      // Match personal-stats semantics: favorited/unfavorited rows are membership ops, not
-      // double-counted interaction spam. Day canvas counts a FAVORITED occurring that day once.
-      if (activity.getType() == ActivityType.EVENT_UNFAVORITED) {
-        continue;
-      }
-      if (activity.getType() == ActivityType.EVENT_FAVORITED) {
-        rawInteractions++;
-        rawByAction.merge(ActivityType.EVENT_FAVORITED.name(), 1, Integer::sum);
-        bumpCategory(rawByCategory, activity);
+      if (activity.getType() == ActivityType.EVENT_FAVORITED
+          || activity.getType() == ActivityType.EVENT_UNFAVORITED) {
+        if (activity.getTargetId() == null) {
+          continue;
+        }
+        String key = activity.getVisitorId() + "|" + activity.getTargetId();
+        favoriteState.put(key, activity.getType() == ActivityType.EVENT_FAVORITED);
+        favoriteSample.put(key, activity);
         continue;
       }
       rawInteractions++;
       rawByAction.merge(activity.getType().name(), 1, Integer::sum);
       bumpCategory(rawByCategory, activity);
+    }
+    for (Map.Entry<String, Boolean> entry : favoriteState.entrySet()) {
+      if (!Boolean.TRUE.equals(entry.getValue())) {
+        continue;
+      }
+      rawInteractions++;
+      rawByAction.merge(ActivityType.EVENT_FAVORITED.name(), 1, Integer::sum);
+      bumpCategory(rawByCategory, favoriteSample.get(entry.getKey()));
     }
 
     int threshold = properties.getCanvas().activeThreshold();
@@ -193,7 +204,10 @@ public class CanvasAggregateService {
   private Map<String, Integer> emptyActionCounts() {
     Map<String, Integer> map = new LinkedHashMap<>();
     for (ActivityType type : ActivityType.values()) {
-      if (type.isClientAllowed() && type != ActivityType.EVENT_UNFAVORITED) {
+      if (type == ActivityType.EVENT_UNFAVORITED) {
+        continue;
+      }
+      if (type.isClientAllowed() || type == ActivityType.EVENT_ATTENDED) {
         map.put(type.name(), 0);
       }
     }
@@ -216,11 +230,16 @@ public class CanvasAggregateService {
       case EVENT_VIEWED,
           EVENT_FAVORITED,
           EVENT_REGISTERED,
-          EVENT_PURCHASE_INTENT ->
+          EVENT_PURCHASE_INTENT,
+          EVENT_ATTENDED ->
           eventRepository
               .findById(activity.getTargetId())
               .map(CulturalEvent::getCategory)
-              .ifPresent(category -> countsByCategory.merge(category.name(), 1, Integer::sum));
+              .ifPresent(
+                  category -> {
+                    int bump = activity.getType() == ActivityType.EVENT_ATTENDED ? 2 : 1;
+                    countsByCategory.merge(category.name(), bump, Integer::sum);
+                  });
       default -> {
         // artwork / purpose / route do not map to event categories
       }

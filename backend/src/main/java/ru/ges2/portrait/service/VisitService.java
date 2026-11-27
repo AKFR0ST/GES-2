@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import ru.ges2.portrait.domain.ConsentType;
 import ru.ges2.portrait.domain.PresenceVerdict;
 import ru.ges2.portrait.domain.VisitEvidence;
+import ru.ges2.portrait.domain.VisitGoal;
 import ru.ges2.portrait.dto.CheckInRequest;
 import ru.ges2.portrait.dto.CheckOutRequest;
 import ru.ges2.portrait.dto.VisitResponse;
@@ -31,7 +32,7 @@ public class VisitService {
   public static final ZoneId MOSCOW = ZoneId.of("Europe/Moscow");
 
   private static final String DURATION_NOTE =
-      "Duration estimate for this observed subsample only — not a measure of the whole audience.";
+      "Оценка длительности только для этой наблюдаемой подвыборки — не показатель всей аудитории.";
 
   private final VisitorService visitorService;
   private final VisitRepository visitRepository;
@@ -83,28 +84,28 @@ public class VisitService {
       switch (presence) {
         case PROBABLE_INSIDE -> {
           incoming = VisitEvidence.PROBABLE_PRESENCE;
-          message = "Probable presence recorded (geofence). GPS is not ticket proof.";
+          message = "Вероятное присутствие записано (демо-геозона). Геолокация — не билет.";
         }
         case OUTSIDE -> throw new ApiException(
             HttpStatus.UNPROCESSABLE_ENTITY,
             "outside_geofence",
-            "Geolocation indicates outside the demo radius. You may still use voluntary check-in.");
+            "Геолокация указывает на место вне демо-радиуса. Можно отметить визит добровольно.");
         case UNCERTAIN -> throw new ApiException(
             HttpStatus.UNPROCESSABLE_ENTITY,
             "uncertain_presence",
-            "Geolocation accuracy is too coarse to confirm presence. Evidence was not raised. You may use voluntary check-in.");
+            "Точность геолокации слишком низкая, чтобы подтвердить присутствие. Можно отметить визит добровольно.");
         default -> throw new ApiException(
             HttpStatus.INTERNAL_SERVER_ERROR, "internal_error", "Unexpected presence verdict");
       }
     } else if (voluntary) {
       incoming = VisitEvidence.SELF_REPORTED;
       presence = PresenceVerdict.UNCERTAIN;
-      message = "Voluntary self-reported check-in (lower evidence).";
+      message = "Добровольная отметка визита (ниже доказательность).";
     } else {
       throw new ApiException(
           HttpStatus.BAD_REQUEST,
           "check_in_mode_required",
-          "Provide voluntary=true or latitude/longitude/accuracyMeters");
+          "Укажите voluntary=true или координаты latitude/longitude/accuracyMeters");
     }
 
     Instant now = clock.instant();
@@ -118,8 +119,8 @@ public class VisitService {
       visitRepository.save(visit);
       String detail =
           raised
-              ? message + " Existing visit for today; evidence raised."
-              : message + " Existing visit for today; repeat check-in did not increase visit count.";
+              ? message + " Визит на сегодня уже есть; доказательность повышена."
+              : message + " Визит на сегодня уже есть; повторная отметка не увеличила счётчик.";
       return VisitResponse.from(visit, false, presence.name(), detail);
     }
 
@@ -135,12 +136,12 @@ public class VisitService {
               .orElseThrow(
                   () ->
                       new ApiException(
-                          HttpStatus.CONFLICT, "visit_conflict", "Visit conflict under concurrent write"));
+                          HttpStatus.CONFLICT, "visit_conflict", "Конфликт одновременной записи визита"));
       raiseEvidence(raced, incoming);
       maybeBindPurpose(raced, request);
       visitRepository.save(raced);
       return VisitResponse.from(
-          raced, false, presence.name(), message + " Concurrent check-in converged on one visit.");
+          raced, false, presence.name(), message + " Одновременные отметки сошлись в один визит.");
     }
   }
 
@@ -180,8 +181,8 @@ public class VisitService {
 
     String mode =
         request != null && Boolean.TRUE.equals(request.voluntary())
-            ? "Voluntary check-out recorded."
-            : "Check-out recorded.";
+            ? "Добровольный уход отмечен."
+            : "Уход отмечен.";
     return VisitResponse.from(
         visit, false, "CHECK_OUT", mode, durationSeconds, durationNote);
   }
@@ -225,10 +226,29 @@ public class VisitService {
     if (request == null || !Boolean.TRUE.equals(request.confirmPurpose())) {
       return;
     }
-    if (request.purpose() == null || request.purpose().isBlank()) {
+    // Explicit in-context confirmation only — never auto-bind from PURPOSE_SELECTED intent.
+    String raw = request.purpose();
+    if (raw == null || raw.isBlank()) {
+      // Skip / «Не хочу указывать» → UNKNOWN (null purpose maps to VisitGoal.UNKNOWN).
+      visit.setPurpose(null);
       return;
     }
-    // Explicit in-context confirmation only — never auto-bind from PURPOSE_SELECTED intent.
-    visit.setPurpose(request.purpose().trim());
+    VisitGoal goal = VisitGoal.fromPurpose(raw);
+    if (goal == VisitGoal.UNKNOWN) {
+      visit.setPurpose(null);
+      return;
+    }
+    // Reject free-text that collapses to OTHER only when it is not a known vocabulary code.
+    String normalized = raw.trim().toUpperCase(java.util.Locale.ROOT);
+    boolean known =
+        java.util.Arrays.stream(VisitGoal.values())
+            .anyMatch(g -> g != VisitGoal.UNKNOWN && g.name().equals(normalized));
+    if (!known) {
+      throw new ApiException(
+          HttpStatus.BAD_REQUEST,
+          "invalid_purpose",
+          "purpose must be one of ART, LEISURE, WORK, SOCIAL, EVENT, OTHER, UNKNOWN");
+    }
+    visit.setPurpose(goal.name());
   }
 }

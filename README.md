@@ -1,6 +1,6 @@
 # GES-2 — Живой портрет
 
-Hackathon **prototype** for defense (Stage 8). Visitor actions change a personal abstract portrait, a collective canvas, and marketer analytics. External counters/tickets/research are merged **without double counting**. This is **not** production-ready and makes **no** legal-compliance claim.
+Hackathon **prototype** for defense (Stage 9 polish). Visitor actions change a personal abstract portrait, a collective canvas, and marketer analytics. External counters/tickets/research are merged **without double counting**. This is **not** production-ready and makes **no** legal-compliance claim.
 
 ## Stack
 
@@ -85,14 +85,16 @@ cd frontend && npm test && npm run build
 
 ## Features (shipped)
 
-- Anonymous guest catalog; voluntary profile + consents (personalization / geo / marketing separate)
-- Personal SVG portrait from seed + actions (replaceable rules)
-- Collective canvas aggregates with small-group suppression
-- Observed visits: voluntary check-in, demo geofence, ticket-validated (linked)
-- Sensor/ticket CSV import (idempotent); research calibration JSON
-- Analytics hub, segments, recommendations, CRM CSV (consent-only)
+- Anonymous guest catalog; voluntary profile + consents (персонализация / геолокация / подписка)
+- Personal SVG portrait from seed + layered actions (replaceable `portraitRules.ts`)
+- Collective canvas aggregates with small-group suppression; saturation still mutates on revision
+- Observed visits: purpose confirmed at check-in; voluntary / demo geofence / ticket-validated
+- Visitor «Для вас»: `GET /api/visitor/recommendations` (cookie); marketer recommendations unchanged
+- Voluntary CRM contact on portrait: `PUT /api/visitor/contact` (unverified email; no send)
+- Sensor/ticket CSV import (idempotent; same-source overlaps rejected); research calibration JSON
+- Analytics hub, segments, CRM CSV (consent-only); activity inflation caps
 - Optional poster PNG, minimal PWA, optional GigaChat templates/fallback
-- Defense docs: [docs/demo-script.md](docs/demo-script.md), [docs/metrics.md](docs/metrics.md), [docs/e2e-checklist.md](docs/e2e-checklist.md), [docs/progress.md](docs/progress.md)
+- Docs: [docs/stage-9-bug-fixes.md](docs/stage-9-bug-fixes.md), [docs/demo-script.md](docs/demo-script.md), [docs/metrics.md](docs/metrics.md), [docs/e2e-checklist.md](docs/e2e-checklist.md), [docs/progress.md](docs/progress.md)
 
 **Not shipped:** achievements; live venue feeds; production hardening certification.
 
