@@ -1,4 +1,4 @@
-# Demo profile: synthetic catalog seed (relative dates). Not real GES-2 programme data.
+# Demo profile: synthetic catalog + multi-day ARTIFICIAL scenario. Not real GES-2 programme data.
 # Canvas responses are labeled ARTIFICIAL with a lower small-group threshold for the contest.
 spring:
   jpa:
@@ -7,12 +7,17 @@ spring:
 ges2:
   seed:
     enabled: true
+    scenario-enabled: true
+    scenario-days: ${GES2_DEMO_SCENARIO_DAYS:14}
+    force-reseed: ${GES2_DEMO_FORCE_RESEED:false}
   cookie:
     secure: ${GES2_COOKIE_SECURE:false}
   canvas:
     artificial-data: true
     demo-small-group-threshold: 1
     small-group-threshold: 5
+  analytics:
+    demo-goals: true
 
 logging:
   level:

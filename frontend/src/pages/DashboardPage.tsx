@@ -212,6 +212,12 @@ export function DashboardPage() {
           Аналитика из PostgreSQL · границы периода Europe/Moscow · публичный{' '}
           <code>/api/canvas</code> отдельно
         </p>
+        {analytics?.goals.demoVocabulary || analytics?.counter.demoCorrection ? (
+          <p className="demo-banner" role="status">
+            ARTIFICIAL / DEMO-метки в данных: словарь целей и/или поправка счётчика — не живой
+            фид ГЭС-2.
+          </p>
+        ) : null}
       </header>
 
       <form
@@ -244,6 +250,13 @@ export function DashboardPage() {
         <>
           <section className="section" aria-labelledby="kpi-heading">
             <h2 id="kpi-heading">KPI</h2>
+            {analytics.digitalVisits.observedVisits === 0 &&
+            (analytics.counter.rawEntrances == null || analytics.counter.rawEntrances === 0) ? (
+              <p className="flash" role="status">
+                Пустой период: нет наблюдаемых визитов и сырых входов счётчика. KPI показывают 0 /
+                «н/д» из SQL, не заглушки UI.
+              </p>
+            ) : null}
             <div className="kpi-grid">
               {kpis.map((kpi) => (
                 <div key={kpi.label} className="kpi-item">

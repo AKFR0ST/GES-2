@@ -33,4 +33,8 @@ public class AppMeta {
   public String getMetaValue() {
     return metaValue;
   }
+
+  public void setMetaValue(String metaValue) {
+    this.metaValue = metaValue;
+  }
 }

@@ -1,3 +1,5 @@
+# Local defense compose. On a VPS: terminate HTTPS in front; do not publish db/backend
+# ports publicly — see docker-compose.vps.example.yml and README «VPS notes».
 services:
   db:
     image: postgres:16-alpine
@@ -12,6 +14,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    # Published for local only — remove/bind loopback on shared hosts.
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
 
@@ -39,11 +42,14 @@ services:
       GES2_GIGACHAT_AUTH_KEY: ${GES2_GIGACHAT_AUTH_KEY:-}
       GES2_GIGACHAT_SCOPE: ${GES2_GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
       GES2_GIGACHAT_TIMEOUT_MS: ${GES2_GIGACHAT_TIMEOUT_MS:-12000}
+      GES2_DEMO_SCENARIO_DAYS: ${GES2_DEMO_SCENARIO_DAYS:-14}
+      GES2_DEMO_FORCE_RESEED: ${GES2_DEMO_FORCE_RESEED:-false}
     volumes:
       - ./demo-data:/demo-data
     depends_on:
       db:
         condition: service_healthy
+    # Published for local Swagger/debug — do not expose publicly on a VPS.
     ports:
       - "${BACKEND_PORT:-8080}:8080"
 

@@ -32,6 +32,8 @@ public interface SensorReadingRepository extends JpaRepository<SensorReading, UU
 
   List<SensorReading> findBySourceOrderByIntervalStartAsc(String source);
 
+  void deleteBySource(String source);
+
   @Query("select max(s.intervalEnd) from SensorReading s")
   Instant findLatestIntervalEnd();
 

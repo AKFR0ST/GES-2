@@ -14,6 +14,8 @@ public interface ConsentRepository extends JpaRepository<Consent, UUID> {
 
   List<Consent> findByVisitorId(UUID visitorId);
 
+  void deleteByVisitorId(UUID visitorId);
+
   Optional<Consent> findByVisitorIdAndType(UUID visitorId, ConsentType type);
 
   List<Consent> findByTypeAndGrantedTrue(ConsentType type);

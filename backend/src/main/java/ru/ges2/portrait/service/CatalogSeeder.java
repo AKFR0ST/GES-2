@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import ru.ges2.portrait.config.Ges2Properties;
@@ -23,6 +24,7 @@ import ru.ges2.portrait.repository.CulturalEventRepository;
  * relevant. These are fictional placeholders — not real GES-2 programme or contacts.
  */
 @Component
+@Order(100)
 public class CatalogSeeder implements ApplicationRunner {
 
   private static final Logger log = LoggerFactory.getLogger(CatalogSeeder.class);
