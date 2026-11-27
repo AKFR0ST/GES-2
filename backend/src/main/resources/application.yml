@@ -48,6 +48,10 @@ ges2:
     max-age-seconds: 31536000
   seed:
     enabled: true
+    # Multi-day ARTIFICIAL scenario (profiles/visits/sensors/tickets). Off unless demo profile.
+    scenario-enabled: ${GES2_DEMO_SCENARIO_ENABLED:false}
+    scenario-days: ${GES2_DEMO_SCENARIO_DAYS:14}
+    force-reseed: ${GES2_DEMO_FORCE_RESEED:false}
   canvas:
     # Normal mode: suppress category/action buckets below this count
     small-group-threshold: ${GES2_CANVAS_THRESHOLD:5}

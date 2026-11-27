@@ -1,195 +1,151 @@
 # GES-2 — Живой портрет
 
-Hackathon prototype. Stage 7: optional add-ons — poster PNG sharing, minimal PWA, optional GigaChat marketer insights. Core visitor / canvas / analytics scenario unchanged. Achievements (D) **not** implemented.
+Hackathon **prototype** for defense (Stage 8). Visitor actions change a personal abstract portrait, a collective canvas, and marketer analytics. External counters/tickets/research are merged **without double counting**. This is **not** production-ready and makes **no** legal-compliance claim.
 
 ## Stack
 
-- **Backend:** Java 21, Spring Boot 4.0, Maven Wrapper, Spring Web MVC, JPA, Validation, Liquibase, PostgreSQL, Spring Security (Basic for marketer paths), Actuator, springdoc OpenAPI, `@Scheduled` import, optional GigaChat HTTP client
-- **Frontend:** React, TypeScript, Vite, React Router, plain CSS, SVG portrait + canvas + dashboard charts, Vitest, optional PWA (manifest + static SW)
-- **Ops:** Docker Compose (PostgreSQL + backend + frontend Nginx); `demo-data/` mounted for CSV emulators
+- **Backend:** Java 21, Spring Boot 4, Maven Wrapper, Spring MVC, JPA, Validation, Liquibase, PostgreSQL, Spring Security (Basic for marketer paths), Actuator, springdoc OpenAPI, `@Scheduled` CSV import, optional GigaChat
+- **Frontend:** React, TypeScript, Vite, React Router, plain CSS, SVG portrait/canvas/charts, Vitest, optional PWA
+- **Ops:** Docker Compose (PostgreSQL + backend + frontend Nginx); `demo-data/` for CSV emulators
 
-## Interfaces
+```text
+                  ┌─────────────┐
+  Browser ───────►│  Nginx FE   │──/api/*──► Spring Boot ──► PostgreSQL
+  /app /canvas    │  static SPA │            Liquibase
+  /dashboard*     └─────────────┘            CSV inbox (demo-data)
+  * Basic auth on marketer APIs only
+```
+
+## Three routes
 
 | Path | Role |
 |------|------|
-| `/app` | Visitor mobile home — portrait, check-in «Я в ГЭС-2», visit scenario, demo routes |
-| `/app/events` | Afisha with 5 category filters, favorites, demo booking actions |
-| `/app/events/:id` | Event detail |
-| `/app/artworks/:id` | Artwork page; QR = ordinary link `?source=qr` (no scanner) |
-| `/app/portrait` | Personal portrait + stats + optional PNG poster |
-| `/app/favorites` | Saved favorites |
-| `/canvas` | Public fullscreen collective canvas; day picker; optional day poster PNG |
-| `/dashboard` | Analytics hub — marketer Basic auth; optional AI observations |
+| `/app` | Mobile visitor — catalog, portrait, check-in, favorites |
+| `/canvas` | Public fullscreen collective artwork (aggregates only; polls) |
+| `/dashboard` | **Protected** analytics hub — marketer Basic auth before any data |
 
-## Feature flags (independently disableable)
+Also: `/app/events`, `/app/events/:id`, `/app/artworks/:id`, `/app/portrait`, `/app/favorites`.
 
-| Feature | Disable | Default |
-|---------|---------|---------|
-| A Poster | `VITE_FEATURE_POSTER=false` (frontend build) | on |
-| B PWA | `VITE_FEATURE_PWA=false` (frontend build) | on |
-| C GigaChat | `GES2_GIGACHAT_ENABLED=false` or empty `GES2_GIGACHAT_AUTH_KEY` | off |
-| D Achievements | — | **not shipped** |
-
-Core scenario works with all of A/B/C off.
-
-## Quick start (Docker)
+## Quick start (from scratch)
 
 ```bash
+git clone https://github.com/AKFR0ST/GES-2.git && cd GES-2
 cp .env.example .env
-# set GES2_ADMIN_PASSWORD to a non-default value before any shared deploy
+# set GES2_ADMIN_PASSWORD to a non-default value before any shared host
+# for defense data: SPRING_PROFILES_ACTIVE=demo
 docker compose up --build
 ```
 
 - UI: http://localhost/
-- Health via frontend proxy: http://localhost/api/health
-- Visitor app: http://localhost/app
-- Collective canvas: http://localhost/canvas
+- Health: http://localhost/api/health
+- Visitor: http://localhost/app
+- Canvas: http://localhost/canvas
 - Dashboard: http://localhost/dashboard
-- Swagger: http://localhost:8080/api/swagger-ui.html
+- Swagger (local backend port): http://localhost:8080/api/swagger-ui.html
 
-Profiles: `local` (default), `demo`. DB via `DB_URL`, `DB_USER`, `DB_PASSWORD`. Marketer Basic auth via `GES2_ADMIN_USER` / `GES2_ADMIN_PASSWORD` (server-only). Set `GES2_COOKIE_SECURE=true` behind HTTPS.
+### Local without Docker Compose
 
-Demo profile (`SPRING_PROFILES_ACTIVE=demo`) labels canvas responses as **ARTIFICIAL**. That is not a claim of physical visits.
-
-## Local development
-
-Backend (PostgreSQL must be reachable):
+Needs reachable PostgreSQL (`DB_URL` / `DB_USER` / `DB_PASSWORD`):
 
 ```bash
-cd backend
-./mvnw spring-boot:run
-./mvnw test
+cd backend && ./mvnw spring-boot:run
+cd frontend && npm install && npm run dev   # proxies /api → :8080
 ```
 
-Frontend:
+### Verification
 
 ```bash
-cd frontend
-npm install
-npm run dev    # Vite proxies /api → http://localhost:8080
-npm test
-npm run build
+cd backend && ./mvnw test
+cd frontend && npm test && npm run build
 ```
 
-## Stage 7 — Poster (A)
+## Environment (server-only secrets)
 
-- Export personal or collective SVG to PNG (Canvas + `XMLSerializer`) with Moscow date and GES-2 caption
-- Day poster uses **selected-day** public aggregates from `/api/canvas?date=` — no contacts, IDs, or sensitive fields on the image
-- Prefer Web Share API (file) when available; else download
-- Current poster only — no archive, server-side render, or public profile link
+| Variable | Purpose |
+|----------|---------|
+| `DB_*` / `POSTGRES_*` | Database |
+| `GES2_ADMIN_USER` / `GES2_ADMIN_PASSWORD` | Marketer Basic (never in frontend/git) |
+| `GES2_COOKIE_SECURE` | `true` behind HTTPS |
+| `SPRING_PROFILES_ACTIVE` | `local` or `demo` (ARTIFICIAL + scenario seed) |
+| `GES2_DEMO_SCENARIO_DAYS` | 7–30 (default 14) |
+| `GES2_DEMO_FORCE_RESEED` | Local purge+rewrite of scenario (no public API) |
+| `GES2_GEOFENCE_*` | Demo geofence (not a legal boundary) |
+| `GES2_IMPORT_*` | CSV emulator paths / poll |
+| `GES2_GIGACHAT_*` | Optional AI insights |
+| `VITE_FEATURE_POSTER` / `VITE_FEATURE_PWA` | Build-time FE flags |
 
-**Mobile limits:** iOS Safari usually needs HTTPS for `navigator.share({ files })`; some older WebViews fail SVG→canvas (`drawImage` / `toBlob`) — UI shows an error and suggests a screenshot. Download fallback uses a temporary object URL.
+## Demo / ARTIFICIAL data
 
-## Stage 7 — PWA (B)
+- **Catalog** seed: fictional events/artworks (relative dates) — not real GES-2 programme.
+- **Scenario seed** (demo profile): ~14 Moscow days of sensors + tickets + 8 observed profiles (different goals, repeats, UNKNOWN, `@example.invalid` contacts). Sources: `demo-scenario-counter`, `demo-scenario-tickets`.
+- **Canvas** `dataMode=ARTIFICIAL` on demo profile; dashboard marks DEMO corrections / goal vocabulary.
+- **CSV samples:** [demo-data/README.md](demo-data/README.md) — copy into `inbox/` for live import demos.
+- **Reload (local only):** `./scripts/reload-demo-data.sh --yes` or `GES2_DEMO_FORCE_RESEED=true`. **No public reset endpoint.**
+- UI KPIs are **not** hardwired — they come from SQL for the selected period.
 
-- Minimal installable shell: `manifest.webmanifest`, icons under `/icons/`, `sw.js`
-- Service worker caches **static assets only**; never caches `/api/**`; does not claim offline for `/dashboard` or personal server-data pages
-- No full offline mode, push notifications, or background GPS
-- `vite-plugin-pwa` not used: current Vite 8 is outside its peer range — custom SW instead
+## Features (shipped)
 
-**Android / iOS / HTTPS notes:** Chrome Android install prompts need HTTPS (or localhost). iOS uses «Add to Home Screen»; SW support exists but install UX differs. Behind a reverse proxy set HTTPS and `GES2_COOKIE_SECURE=true`.
+- Anonymous guest catalog; voluntary profile + consents (personalization / geo / marketing separate)
+- Personal SVG portrait from seed + actions (replaceable rules)
+- Collective canvas aggregates with small-group suppression
+- Observed visits: voluntary check-in, demo geofence, ticket-validated (linked)
+- Sensor/ticket CSV import (idempotent); research calibration JSON
+- Analytics hub, segments, recommendations, CRM CSV (consent-only)
+- Optional poster PNG, minimal PWA, optional GigaChat templates/fallback
+- Defense docs: [docs/demo-script.md](docs/demo-script.md), [docs/metrics.md](docs/metrics.md), [docs/e2e-checklist.md](docs/e2e-checklist.md), [docs/progress.md](docs/progress.md)
 
-## Stage 7 — GigaChat (C)
+**Not shipped:** achievements; live venue feeds; production hardening certification.
 
-- Optional server client; `POST /api/analytics/insights` (marketer Basic only)
-- Request body/query: `from` / `to` (Moscow dates). Payload to the model: computed aggregates, sample sizes, quality, limits — **never** email, visitor IDs, or raw events
-- Model returns 2–3 observations / marketing hypotheses; does not invent or recompute facts
-- Timeout / HTTP / parse errors → template fallback (`source=TEMPLATE`)
-- TLS verification **on** (JVM default trust store). Some environments need Russian CA roots for Sber endpoints — failures fall back to templates without disabling TLS
-- Without key the rest of the app works; dashboard button still returns templates
+## Visit / unique-people estimation limits
 
-Env (server-only): `GES2_GIGACHAT_ENABLED`, `GES2_GIGACHAT_AUTH_KEY`, optional `GES2_GIGACHAT_SCOPE`, `GES2_GIGACHAT_OAUTH_URL`, `GES2_GIGACHAT_API_URL`, `GES2_GIGACHAT_MODEL`, `GES2_GIGACHAT_TIMEOUT_MS`.
+- MVP: **one** observed digital visit per profile per Moscow calendar day (under-counts same-day re-entries)
+- Counter entrances ≠ unique people; correction `raw/(1-p)` only for justified undercount-only `p`; sensitivity ≠ CI
+- Unique physical visitors only with justified `avgVisitFrequency`; else «Недостаточно данных»
+- Do **not** sum counters + tickets + digital visits
+- QR / GPS / site open ≠ guaranteed physical presence; coords never stored or logged
+- Demo geofence and DEMO goals vocabulary until case-owner data
 
-## Analytics semantics (Stage 6)
+See [docs/metrics.md](docs/metrics.md).
 
-| Metric | Meaning |
-|--------|---------|
-| Raw counter entrances | Sum of imported interval entrances — **not** unique people |
-| Corrected estimate | Only for undercount-only missed-entry share `p`: `raw/(1-p)`; sensitivity from p bounds is **not** a CI; emulator corrections marked DEMO |
-| Observed digital visits | Rows in `visits` for the Moscow period (1 profile × day) with evidence breakdown |
-| Unique observed profiles | `COUNT DISTINCT visitor_id` |
-| Repeat profiles share | Share of observed profiles with ≥2 observed days — **not** real GES-2 repeat rate |
-| Unique physical visitors | `corrected_or_raw / avgVisitFrequency` only when frequency is justified; else «Недостаточно данных» |
-| Digital coverage | Observed visits / estimated flow when counter coverage exists; null if no denominator; >100% marked, not clamped |
-| Goals | Visit-linked primary only; empty → UNKNOWN; demo vocabulary until case-owner data |
-| Tickets | REGISTERED/PURCHASED vs VALIDATED per event — never summed with general entrances |
-| QR/views | Interest/interactions, not zone load |
-| Dwell | Average only with enough start/end samples; else unavailable |
+## Security notes (prototype)
 
-**Do not** sum counter entrances + tickets + digital visits into one metric.
+- Dashboard UI loads marketer APIs only after Basic auth succeeds
+- Cookie: HttpOnly, `SameSite=Lax`, `Secure` when configured; visitor id never trusted from body
+- CSRF alternative: same-origin Origin/Referer check on cookie mutations
+- Import / CRM / analytics / recommendations require marketer role
+- Do not commit secrets; change default admin password on shared hosts
 
-## Stage 7 API (marketer Basic)
+## VPS notes
 
-| Method | Path | Notes |
-|--------|------|--------|
-| POST | `/api/analytics/insights` | Optional AI observations; templates without key |
+- Put **reverse proxy + HTTPS** in front; set `GES2_COOKIE_SECURE=true`
+- **Do not expose** Postgres or backend ports publicly — only the frontend (or proxy `/` + `/api`)
+- Real domains and API keys **only** from the provided deploy config
+- Sketch: [docker-compose.vps.example.yml](docker-compose.vps.example.yml)
+- Deploy/push to production hosts needs **separate permission** — this repo work opens a PR only
 
-## Stage 6 API (marketer Basic)
+## Vs mockups / design
 
-| Method | Path | Notes |
-|--------|------|--------|
-| GET | `/api/analytics?from=&to=` | Moscow inclusive dates; metrics + segments; SQL-backed |
-| GET | `/api/analytics/segments?from=&to=` | Same period; overlap of profiles across goals possible |
-| GET | `/api/recommendations` | Top-3 current events; sparse → honest general picks |
-| GET | `/api/crm/export?from=&to=` | CSV: email + segments for voluntary email + MARKETING consent |
-| GET | `/api/analytics/ping` | Auth gate |
+Portrait and canvas geometry are **temporary monochrome SVG** placeholders. Rules live in `frontend/src/portrait/` and `frontend/src/canvas/` so visuals can be replaced without rewriting the backend. Demo routes in `frontend/src/data/demoRoutes.json` do **not** claim to match the real building plan. Figma/PDF/video are team-owned and not produced by Stage 8.
 
-## Visits & evidence (Stage 5)
+## API map (short)
 
-| Signal | Creates observed visit? | Notes |
-|--------|-------------------------|--------|
-| Voluntary check-in | Yes (SELF_REPORTED) | Lower evidence; works when GPS denied |
-| Geofence «Я в ГЭС-2» | Yes only if probable inside (PROBABLE_PRESENCE) | Separate GEOLOCATION consent; coords never stored/logged |
-| QR / registration / purchase | No | Interest / commercial funnel only |
-| Trusted VALIDATED ticket + known `visitor_ref` | Yes (TICKET_VALIDATED) + EVENT_ATTENDED once | Without link → ticket stats only |
+| Area | Paths |
+|------|--------|
+| Public | `GET /api/health`, `/api/events`, `/api/artworks/{id}`, `/api/canvas` |
+| Visitor cookie | `GET/POST /api/visitor`, `/api/consents`, `/api/activities`, `/api/visits/*` |
+| Marketer Basic | `/api/analytics/**`, `/api/recommendations`, `/api/crm/export`, `/api/import/**` |
+| Docs | `/api/swagger-ui.html` |
 
-- One profile + Moscow calendar date = **one** observed visit; repeats raise evidence only, never the count
-- PURPOSE_SELECTED before a visit is intent; bind purpose only on explicit confirmation at check-in
-- Duration on check-out is an estimate for the observed subsample — not the whole audience
-- Demo geofence center/radius from env (`GES2_GEOFENCE_*`) until an approved survey
+Full semantics: earlier stage sections in git history + [docs/metrics.md](docs/metrics.md).
 
-## Import emulators
+## Feature flags
 
-See [demo-data/README.md](demo-data/README.md). Drop `sensors-*.csv` / `tickets-*.csv` into `demo-data/inbox/` (or `POST /api/import/sensors|tickets` with marketer Basic auth). Re-import is idempotent. Research calibration JSON is aggregate-only (may include demo undercount `p`).
-
-## Portrait & canvas
-
-- Personal: `frontend/src/portrait/` — replaceable rules + pure generator + React SVG
-- Collective: `frontend/src/canvas/` — separate composition rules; shared SVG primitives in `portrait/svgPrimitives.ts`
-- Poster helpers: `frontend/src/poster/`
-- `estimatedTotalVisits` on canvas = sum of imported **counter entrances** for the Moscow day (null if none) — separate from `interactions` / observed digital visits
-
-Demo routes live in `frontend/src/data/demoRoutes.json` and **do not** claim to match the real GES-2 building plan.
-
-## Stage 5 API (still used)
-
-| Method | Path | Notes |
-|--------|------|--------|
-| POST | `/api/visits/check-in` | Cookie visitor; `voluntary` or lat/lon/accuracy; GEOLOCATION consent for geo path |
-| POST | `/api/visits/check-out` | Optional; duration only when both moments observed |
-| POST | `/api/import/sensors` | Marketer Basic; `text/plain` CSV |
-| POST | `/api/import/tickets` | Marketer Basic; `text/plain` CSV; `visitor_ref` = pre-verified internal UUID |
-| GET | `/api/import/research-calibration` | Marketer Basic; aggregate config only |
-
-## Stage 4 API (still used)
-
-| Method | Path | Notes |
-|--------|------|--------|
-| GET | `/api/canvas?date=YYYY-MM-DD` | Public aggregates; `estimatedTotalVisits` from counters when imported |
-
-## Stage 2–3 API (still used)
-
-| Method | Path | Notes |
-|--------|------|--------|
-| GET | `/api/visitor` | Guest or current profile; **does not create** a profile |
-| POST | `/api/visitor` | Voluntary activation + PERSONALIZATION; sets HttpOnly `GES2_VISITOR_ID` |
-| POST | `/api/consents` | Update consent; PERSONALIZATION revoke clears personal activity trail; GEOLOCATION / MARKETING separate |
-| GET | `/api/events`, `/api/events/{id}` | Public catalog |
-| GET | `/api/artworks/{id}` | Public artwork |
-| POST | `/api/activities` | Client actions with UUID `eventId` idempotency |
-| GET | `/api/visitor/stats` | seed, interactions, counts, favorites, **observed visits** |
-
-Synthetic catalog seed is **demo fiction**, not real GES-2 programme or contacts.
+| Feature | Disable | Default |
+|---------|---------|---------|
+| Poster | `VITE_FEATURE_POSTER=false` | on |
+| PWA | `VITE_FEATURE_PWA=false` | on |
+| GigaChat | `GES2_GIGACHAT_ENABLED=false` / empty key | off |
+| Achievements | — | **not shipped** |
 
 ## Stage status
 

@@ -15,6 +15,8 @@ public interface VisitRepository extends JpaRepository<Visit, UUID> {
 
   long countByVisitorId(UUID visitorId);
 
+  void deleteByVisitorId(UUID visitorId);
+
   long countByVisitDate(LocalDate visitDate);
 
   List<Visit> findByVisitDateGreaterThanEqualAndVisitDateLessThanEqualOrderByVisitDateAsc(

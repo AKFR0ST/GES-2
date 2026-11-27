@@ -13,6 +13,8 @@ public interface TicketRecordRepository extends JpaRepository<TicketRecord, UUID
 
   Optional<TicketRecord> findBySourceAndExternalTicketId(String source, String externalTicketId);
 
+  void deleteBySource(String source);
+
   boolean existsBySourceAndExternalTicketIdAndVisitorIdIsNotNull(
       String source, String externalTicketId);
 

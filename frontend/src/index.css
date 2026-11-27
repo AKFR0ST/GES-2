@@ -381,7 +381,48 @@ code {
   word-break: break-all;
 }
 
-@media (min-width: 431px) {
+/* Phone defense widths: 360 / 390 / 430 — keep visitor shell single-column. */
+@media (max-width: 359px) {
+  .site-main {
+    padding: 0.75rem;
+  }
+
+  .app-nav-link {
+    font-size: 0.7rem;
+    padding: 0.35rem 0.1rem;
+  }
+
+  .btn {
+    padding: 0.65rem 0.8rem;
+  }
+}
+
+@media (min-width: 360px) and (max-width: 389px) {
+  .site-main {
+    max-width: 360px;
+    padding: 0.9rem;
+  }
+}
+
+@media (min-width: 390px) and (max-width: 429px) {
+  .site-main {
+    max-width: 390px;
+  }
+}
+
+@media (min-width: 430px) and (max-width: 719px) {
+  .site-main {
+    max-width: 430px;
+    padding: 1.1rem;
+  }
+
+  .app-nav-link {
+    font-size: 0.82rem;
+  }
+}
+
+/* Desktop visitor shell — still capped; dashboard/canvas override separately. */
+@media (min-width: 720px) {
   .site-main {
     max-width: 480px;
     padding: 1.25rem;
@@ -395,6 +436,19 @@ code {
 /* Dashboard: wider marketer hub (still monochrome, text-first). */
 .dashboard-main {
   max-width: 920px;
+}
+
+@media (min-width: 1100px) {
+  .dashboard-main {
+    max-width: 1040px;
+  }
+}
+
+/* Projection / large displays: canvas fullscreen chrome stays edge-to-edge. */
+@media (min-width: 1280px) {
+  .shell.canvas-mode .canvas-chrome-copy h1 {
+    font-size: 1.45rem;
+  }
 }
 
 .dashboard-page .dash-header {

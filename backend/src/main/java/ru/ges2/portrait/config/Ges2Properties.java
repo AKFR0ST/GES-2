@@ -109,12 +109,56 @@ public class Ges2Properties {
   public static class Seed {
     private boolean enabled = true;
 
+    /**
+     * When true, seeds a labeled ARTIFICIAL multi-day scenario (profiles, visits, sensors,
+     * tickets). Off by default; enabled on the {@code demo} Spring profile.
+     */
+    private boolean scenarioEnabled = false;
+
+    /** Moscow calendar days of scenario history (inclusive of today). Clamp 7–30. */
+    private int scenarioDays = 14;
+
+    /**
+     * When true, wipe and rewrite the scenario on startup. Local/demo only — never expose as a
+     * public HTTP reset. Env: {@code GES2_DEMO_FORCE_RESEED}.
+     */
+    private boolean forceReseed = false;
+
     public boolean isEnabled() {
       return enabled;
     }
 
     public void setEnabled(boolean enabled) {
       this.enabled = enabled;
+    }
+
+    public boolean isScenarioEnabled() {
+      return scenarioEnabled;
+    }
+
+    public void setScenarioEnabled(boolean scenarioEnabled) {
+      this.scenarioEnabled = scenarioEnabled;
+    }
+
+    public int getScenarioDays() {
+      return scenarioDays;
+    }
+
+    public void setScenarioDays(int scenarioDays) {
+      this.scenarioDays = scenarioDays;
+    }
+
+    public boolean isForceReseed() {
+      return forceReseed;
+    }
+
+    public void setForceReseed(boolean forceReseed) {
+      this.forceReseed = forceReseed;
+    }
+
+    /** Effective day count clamped to the contest range. */
+    public int effectiveScenarioDays() {
+      return Math.max(7, Math.min(30, scenarioDays <= 0 ? 14 : scenarioDays));
     }
   }
 
