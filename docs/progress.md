@@ -1,10 +1,10 @@
-# Progress — Stage 8 (defense prep)
+# Progress — Stage 8 (defense prep) + VPS packaging
 
 ## P0 readiness (must for defense)
 
 | Item | Status |
 |------|--------|
-| FE/BE build + unit/integration tests | Pass in this agent run (`./mvnw test`, `npm test`, `npm run build`) |
+| FE/BE build + unit/integration tests | Pass when re-run on packaging PR (`./mvnw test`, `npm test`, `npm run build`) |
 | Demo profile + ARTIFICIAL canvas label | Ready (`SPRING_PROFILES_ACTIVE=demo`) |
 | Reproducible multi-day scenario (14d default, 7–30 clamp) | Ready — `ArtificialScenarioSeeder` |
 | Marketer dashboard gated (Basic) | Ready — no public KPI leak |
@@ -13,6 +13,7 @@
 | Same-origin mutation filter for cookie POSTs | Ready |
 | Docs: demo script, metrics, E2E checklist, README | Ready |
 | Honest “not production / not certified” wording | Ready |
+| VPS packaging (compose/nginx/Actions/docs) | Ready in repo — **VPS not claimed live** until human SSH + secrets |
 
 ## P1 (nice for defense)
 
@@ -23,6 +24,7 @@
 | Live GigaChat | Optional; templates without key |
 | Achievements (Stage 7 D) | Not shipped (not approved) |
 | Figma / PDF / video | Team-owned — not created in this stage |
+| Live VPS + GitHub deploy secrets | **Awaiting user permission** (keys, DNS, `VPS_*` secrets) |
 
 ## Done this stage
 
@@ -31,13 +33,14 @@
 - Sample CSVs `sensors-14d.csv` / `tickets-14d.csv`; samples use real demo event ids
 - Layout tweaks for 360/390/430 + desktop/projection; empty-period + DEMO banners on dashboard
 - Docs: `docs/demo-script.md`, `docs/metrics.md`, `docs/e2e-checklist.md`, README Stage 8
-- VPS notes: `docker-compose.vps.example.yml` (loopback FE; do not expose DB/backend)
+- **VPS packaging:** `docker-compose.vps.yml`, `.env.vps.example`, `deploy/nginx/ges2.conf`, `docs/deployment.md`, `.github/workflows/deploy.yml`; backend image healthcheck curl; README + progress updated; old `docker-compose.vps.example.yml` removed
 
 ## Changed files (high level)
 
-- Backend: `ArtificialScenarioSeeder`, `Ges2Properties.Seed` scenario flags, AppMeta setter, delete helpers, test
+- Backend: `ArtificialScenarioSeeder`, `Ges2Properties.Seed` scenario flags, AppMeta setter, delete helpers, test; Dockerfile curl for healthchecks
 - Frontend: responsive CSS, dashboard DEMO/empty-period UX
-- `demo-data/samples/*`, `scripts/reload-demo-data.sh`, docs/*, README, `.env.example`, compose VPS example
+- `demo-data/samples/*`, `scripts/reload-demo-data.sh`, docs/*, README, `.env.example`
+- VPS: `docker-compose.vps.yml`, `.env.vps.example`, `deploy/nginx/ges2.conf`, `docs/deployment.md`, `.github/workflows/deploy.yml`, `.gitignore`
 
 ## Run / check commands
 
@@ -45,17 +48,18 @@
 cd backend && ./mvnw test
 cd frontend && npm install && npm test && npm run build
 cp .env.example .env
-# preferred defense stack:
+# preferred local defense stack:
 SPRING_PROFILES_ACTIVE=demo docker compose up --build
 ./scripts/reload-demo-data.sh --yes   # local wipe+reseed only
+# VPS (on server — see docs/deployment.md):
+# docker compose -f docker-compose.vps.yml --env-file .env.vps up -d --build
 ```
 
 ## Checks actually run (this agent)
 
-- `./mvnw test` — **passed** (incl. `ArtificialScenarioSeederTest`)
-- `npm test` — **passed** (13)
-- `npm run build` — **passed**
-- `docker compose up --build` — **not run** (Docker unavailable) → blocker for live compose/API smoke
+- `./mvnw test` / `npm test` / `npm run build` — re-run on packaging changes (see PR checks)
+- `docker compose` (local or VPS) — **not run** (Docker unavailable in agent VM)
+- SSH to `95.56.251.100` — **not run** → do **not** claim VPS live
 - Real-device layout / two-browser / geo — **not verified on device**
 
 ## Limits (say in defense)
@@ -67,9 +71,10 @@ SPRING_PROFILES_ACTIVE=demo docker compose up --build
 - Demo geofence is configurable fiction until survey
 - GPS coords never stored/logged; voluntary check-in is weaker evidence
 - Unique physical visitors need justified frequency — else unavailable
+- Bare-IP HTTP: no trusted LE cert by default; admin via SSH tunnel preferred
 
 ## Open blockers / questions
 
-1. **Docker absent** in Stage 8 agent VM — compose smoke deferred to an environment with Docker
-2. Production domains / TLS / admin password / GigaChat keys — only from provided config (not committed)
+1. **Docker absent** in agent VM — compose smoke deferred
+2. **VPS secrets / deploy key / DNS** — human steps in `docs/deployment.md`; CI deploy inactive until `VPS_*` secrets exist
 3. Whether jury Wi‑Fi allows HTTPS for geo / Web Share

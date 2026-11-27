@@ -115,13 +115,16 @@ See [docs/metrics.md](docs/metrics.md).
 - Import / CRM / analytics / recommendations require marketer role
 - Do not commit secrets; change default admin password on shared hosts
 
-## VPS notes
+## VPS deployment
 
-- Put **reverse proxy + HTTPS** in front; set `GES2_COOKIE_SECURE=true`
-- **Do not expose** Postgres or backend ports publicly — only the frontend (or proxy `/` + `/api`)
-- Real domains and API keys **only** from the provided deploy config
-- Sketch: [docker-compose.vps.example.yml](docker-compose.vps.example.yml)
-- Deploy/push to production hosts needs **separate permission** — this repo work opens a PR only
+Full guide: **[docs/deployment.md](docs/deployment.md)** (architecture, first boot, Nginx/HTTPS, Actions secrets, backup/rollback).
+
+- Compose: [`docker-compose.vps.yml`](docker-compose.vps.yml) — Postgres + backend + frontend; **no** public db/backend ports; frontend on `127.0.0.1:8090`
+- Env template: [`.env.vps.example`](.env.vps.example) → `.env.vps` on the server (gitignored)
+- Host Nginx: [`deploy/nginx/ges2.conf`](deploy/nginx/ges2.conf) — `/` → `/app`, SPA + `/api` proxy
+- CI: [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) — tests on `main`; deploy **only** after green **and** when `VPS_*` secrets exist
+- Trusted cert for bare IP `95.56.251.100` is typically unavailable via Let’s Encrypt — use a real DNS name when you have one; temporary HTTP needs `GES2_COOKIE_SECURE=false` (see deployment doc caveats)
+- **Do not claim the VPS is live** until SSH-verified after secrets/DNS; packaging ≠ activation
 
 ## Vs mockups / design
 

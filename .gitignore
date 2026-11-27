@@ -5,9 +5,11 @@
 .vscode/
 *.swp
 
-# Env / secrets
+# Env / secrets (keep *.example templates tracked)
 .env
-.env.local
+.env.*
+!.env.example
+!.env.vps.example
 *.pem
 
 # Backend

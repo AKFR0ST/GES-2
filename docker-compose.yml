@@ -1,5 +1,5 @@
-# Local defense compose. On a VPS: terminate HTTPS in front; do not publish db/backend
-# ports publicly — see docker-compose.vps.example.yml and README «VPS notes».
+# Local defense compose (published ports for Swagger/DB access).
+# Shared VPS: use docker-compose.vps.yml + docs/deployment.md — do not publish db/backend.
 services:
   db:
     image: postgres:16-alpine

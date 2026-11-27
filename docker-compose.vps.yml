@@ -1,0 +1,99 @@
+# VPS stack: Postgres + backend + frontend Nginx.
+# Host Nginx (see deploy/nginx/ges2.conf) is the only public entry.
+# Postgres and backend stay on the compose network — no published ports.
+# Named volume ges2_pgdata survives `up --build` / `down` (omit -v).
+# Do NOT set GES2_DEMO_FORCE_RESEED=true on shared hosts; redeploy must not wipe/reseed DB.
+#
+# Usage on the server:
+#   cp .env.vps.example .env.vps   # then edit secrets
+#   docker compose -f docker-compose.vps.yml --env-file .env.vps up -d --build
+#
+# Docs: docs/deployment.md
+
+name: ges2
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ges2}
+      POSTGRES_USER: ${POSTGRES_USER:-ges2}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.vps}
+    volumes:
+      - ges2_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ges2} -d ${POSTGRES_DB:-ges2}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    # No ports: — not reachable from the host or public internet.
+
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-demo}
+      DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-ges2}
+      DB_USER: ${POSTGRES_USER:-ges2}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.vps}
+      SERVER_PORT: 8080
+      GES2_ADMIN_USER: ${GES2_ADMIN_USER:-marketer}
+      GES2_ADMIN_PASSWORD: ${GES2_ADMIN_PASSWORD:?set GES2_ADMIN_PASSWORD in .env.vps}
+      GES2_COOKIE_SECURE: ${GES2_COOKIE_SECURE:-false}
+      GES2_GEOFENCE_LAT: ${GES2_GEOFENCE_LAT:-55.7427}
+      GES2_GEOFENCE_LON: ${GES2_GEOFENCE_LON:-37.6114}
+      GES2_GEOFENCE_RADIUS_M: ${GES2_GEOFENCE_RADIUS_M:-180}
+      GES2_IMPORT_ENABLED: ${GES2_IMPORT_ENABLED:-true}
+      GES2_IMPORT_INBOX: /demo-data/inbox
+      GES2_IMPORT_PROCESSED: /demo-data/processed
+      GES2_IMPORT_ERROR: /demo-data/error
+      GES2_IMPORT_POLL_MS: ${GES2_IMPORT_POLL_MS:-30000}
+      GES2_RESEARCH_CONFIG: /demo-data/research/calibration.json
+      GES2_DEMO_SCENARIO_DAYS: ${GES2_DEMO_SCENARIO_DAYS:-14}
+      # Keep false on redeploy — true purges scenario data on next start.
+      GES2_DEMO_FORCE_RESEED: ${GES2_DEMO_FORCE_RESEED:-false}
+      GES2_DWELL_MIN_SAMPLE: ${GES2_DWELL_MIN_SAMPLE:-5}
+      GES2_DEMO_GOALS: ${GES2_DEMO_GOALS:-true}
+      GES2_CANVAS_THRESHOLD: ${GES2_CANVAS_THRESHOLD:-5}
+      GES2_CANVAS_DEMO_THRESHOLD: ${GES2_CANVAS_DEMO_THRESHOLD:-1}
+      GES2_GIGACHAT_ENABLED: ${GES2_GIGACHAT_ENABLED:-false}
+      GES2_GIGACHAT_AUTH_KEY: ${GES2_GIGACHAT_AUTH_KEY:-}
+      GES2_GIGACHAT_SCOPE: ${GES2_GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
+      GES2_GIGACHAT_TIMEOUT_MS: ${GES2_GIGACHAT_TIMEOUT_MS:-12000}
+    volumes:
+      - ./demo-data:/demo-data
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    # No ports: — reach via frontend container network only.
+
+  frontend:
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      # Loopback only — host Nginx proxies here; not public.
+      - "127.0.0.1:${FRONTEND_PORT:-8090}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+volumes:
+  ges2_pgdata:
+    # Explicit name so project/dir renames do not orphan data.
+    name: ges2_pgdata
