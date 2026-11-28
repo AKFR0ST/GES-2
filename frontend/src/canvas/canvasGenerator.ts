@@ -4,7 +4,9 @@ import {
   createRng,
   makeArrow,
   makeCircle,
+  makeDots,
   makeGrid,
+  makeHatch,
   makeLine,
   makeRect,
   mixSeed,
@@ -90,6 +92,10 @@ function makePrimitive(
       return makeGrid(id, rng, layout, rules.stroke.thin)
     case 'arrow':
       return makeArrow(id, rng, layout, rules.stroke.medium)
+    case 'hatch':
+      return makeHatch(id, rng, layout, rules.stroke.thin)
+    case 'dots':
+      return makeDots(id, rng, layout, rules.stroke.thin)
   }
 }
 

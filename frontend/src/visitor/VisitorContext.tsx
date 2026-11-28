@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
@@ -26,7 +27,11 @@ import {
   type VisitorProfile,
   type VisitorStats,
 } from '../api/client'
-import { guestPortraitInput, type PortraitInput } from '../portrait/portraitGenerator'
+import {
+  guestPortraitInput,
+  pendingPersonalPortraitInput,
+  type PortraitInput,
+} from '../portrait/portraitGenerator'
 import { portraitRules } from '../portrait/portraitRules'
 import { localizeVisitorMessage } from './labels'
 
@@ -86,6 +91,19 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null)
   const [flash, setFlash] = useState<string | null>(null)
   const [demoCheckInEnabled, setDemoCheckInEnabled] = useState(false)
+  /** Ignore stale getVisitorStats responses when actions overlap (DEF-02). */
+  const statsEpochRef = useRef(0)
+  /** Keep last stats-backed portrait across brief stats gaps (SPA), avoid guest flicker. */
+  const lastStatsPortraitRef = useRef<PortraitInput | null>(null)
+
+  const applyStats = useCallback(async () => {
+    const epoch = ++statsEpochRef.current
+    const next = await getVisitorStats()
+    if (epoch === statsEpochRef.current) {
+      setStats(next)
+    }
+    return next
+  }, [])
 
   const refresh = useCallback(async () => {
     const [profile, catalog, caps] = await Promise.all([
@@ -97,11 +115,12 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
     setEvents(catalog)
     setDemoCheckInEnabled(Boolean(caps.demoCheckInEnabled))
     if (canRecordPersonal(profile)) {
-      setStats(await getVisitorStats())
+      await applyStats()
     } else {
+      statsEpochRef.current += 1
       setStats(null)
     }
-  }, [])
+  }, [applyStats])
 
   useEffect(() => {
     setLoading(true)
@@ -237,7 +256,7 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
       setError(null)
       try {
         const result = await checkInVisit(body)
-        setStats(await getVisitorStats())
+        await applyStats()
         setFlash(localizeVisitorMessage(result.message))
         return result
       } catch (err) {
@@ -252,7 +271,7 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
         setSaving(false)
       }
     },
-    [visitor],
+    [visitor, applyStats],
   )
 
   const demoCheckIn = useCallback(
@@ -265,7 +284,7 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
       setError(null)
       try {
         const result = await demoCheckInVisit(body)
-        setStats(await getVisitorStats())
+        await applyStats()
         setFlash(localizeVisitorMessage(result.message))
         return result
       } catch (err) {
@@ -280,7 +299,7 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
         setSaving(false)
       }
     },
-    [visitor],
+    [visitor, applyStats],
   )
 
   const checkOut = useCallback(async () => {
@@ -292,7 +311,7 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
     setError(null)
     try {
       const result = await checkOutVisit(true)
-      setStats(await getVisitorStats())
+      await applyStats()
       const duration =
         result.durationSecondsEstimate != null
           ? ` Оценка длительности: ${Math.round(result.durationSecondsEstimate / 60)} мин (подвыборка, не вся аудитория).`
@@ -310,7 +329,7 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
     } finally {
       setSaving(false)
     }
-  }, [visitor])
+  }, [visitor, applyStats])
 
   const saveAction = useCallback(
     async (input: {
@@ -332,8 +351,8 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
           targetId: input.targetId,
           properties: input.properties,
         })
-        // Re-fetch stats after save — do not treat optimistic UI as persisted.
-        setStats(await getVisitorStats())
+        // Re-fetch stats after save — epoch guard drops stale overlapping responses (DEF-02).
+        await applyStats()
         const profile = await getVisitor()
         setVisitor(profile)
         if (input.successMessage) setFlash(input.successMessage)
@@ -350,7 +369,7 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
         setSaving(false)
       }
     },
-    [visitor],
+    [visitor, applyStats],
   )
 
   const portraitInput: PortraitInput = useMemo(() => {
@@ -362,7 +381,30 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
         visits: stats.visits,
       }
     }
+    // SPA: reuse last stats portrait while a refetch is in flight.
+    if (visitor?.activated && lastStatsPortraitRef.current) {
+      return lastStatsPortraitRef.current
+    }
+    // Full remount before stats arrive — personal base seed, never guest (DEF-02).
+    if (visitor?.activated && visitor.id) {
+      return pendingPersonalPortraitInput(visitor.id)
+    }
     return guestPortraitInput(portraitRules.guestSeed)
+  }, [stats, visitor])
+
+  useEffect(() => {
+    if (stats && visitor?.activated) {
+      lastStatsPortraitRef.current = {
+        seed: stats.seed,
+        countsByCategory: stats.countsByCategory,
+        countsByAction: stats.countsByAction,
+        visits: stats.visits,
+      }
+      return
+    }
+    if (!visitor?.activated) {
+      lastStatsPortraitRef.current = null
+    }
   }, [stats, visitor])
 
   const favorites = useMemo(() => new Set(stats?.favoriteIds ?? []), [stats])

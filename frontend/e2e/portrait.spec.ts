@@ -8,6 +8,7 @@ import {
   savePortraitSnapshot,
   serializePortraitSvg,
   svgChangedBeyondCounters,
+  waitForPortraitRevision,
 } from './helpers/portrait'
 
 test.describe('Portrait SVG evolution', () => {
@@ -63,27 +64,49 @@ test.describe('Portrait SVG evolution', () => {
     expect(routeDelta.structureChanged, 'ROUTE_SELECTED should change portrait structure').toBeTruthy()
 
     // Favorite via event detail (listing has many identical buttons)
+    const routeRevision = await waitForPortraitRevision(page)
     await page.goto('/app/events')
     await page.locator('a[href^="/app/events/"]').first().click()
     await expect(page).toHaveURL(/\/app\/events\/[^/]+/)
     const favBtn = page.getByRole('button', { name: 'В избранное' })
     if (await favBtn.isVisible().catch(() => false)) {
       const favResp = page.waitForResponse(
-        (r) => r.url().includes('/api/activities') && r.request().method() === 'POST',
+        (r) =>
+          r.url().includes('/api/activities') &&
+          r.request().method() === 'POST' &&
+          (r.request().postData() ?? '').includes('EVENT_FAVORITED'),
+        { timeout: 30_000 },
+      )
+      const statsResp = page.waitForResponse(
+        (r) => r.url().includes('/api/visitor/stats') && r.request().method() === 'GET' && r.ok(),
         { timeout: 30_000 },
       )
       await favBtn.click()
       await favResp
+      await statsResp
       await expect(page.getByRole('button', { name: 'Убрать из избранного' })).toBeVisible({
         timeout: 20_000,
       })
     }
+    const statsOnHome = page.waitForResponse(
+      (r) => r.url().includes('/api/visitor/stats') && r.request().method() === 'GET' && r.ok(),
+      { timeout: 45_000 },
+    )
     await page.goto('/app')
     await page.getByText('Профиль активен').waitFor()
-    await page.waitForTimeout(1000)
+    await statsOnHome
+    // Wait for favorite accent layer — not merely "revision changed" (pending personal seed can flicker).
+    await expect(page.locator('svg.portrait-svg [id^="fav-"]').first()).toBeVisible({
+      timeout: 20_000,
+    })
+    await waitForPortraitRevision(page, routeRevision)
     const fav = await savePortraitSnapshot(page, 'portrait-evolution', '04-favorite')
     const favDelta = svgChangedBeyondCounters(route.svg, fav.svg, route.signature, fav.signature)
     log.push({ step: 'favorite', ...favDelta })
+    expect(
+      favDelta.structureChanged,
+      'EVENT_FAVORITED after route must change SVG structure (DEF-02)',
+    ).toBeTruthy()
 
     // Reload stability: same structure after reload
     const beforeReload = await portraitStructureSignature(page)
