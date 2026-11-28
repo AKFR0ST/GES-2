@@ -27,21 +27,7 @@ function baseInput(overrides: Partial<PortraitInput> = {}): PortraitInput {
 }
 
 function sceneSignature(input: PortraitInput): string {
-  const scene = generatePortrait(input)
-  return scene.elements
-    .map((el) => {
-      if (el.type === 'rect') {
-        return `${el.id}:${el.type}:${el.width.toFixed(2)}:${el.strokeWidth}`
-      }
-      if (el.type === 'circle') {
-        return `${el.id}:${el.type}:${el.r.toFixed(2)}:${el.strokeWidth}`
-      }
-      if (el.type === 'line') {
-        return `${el.id}:${el.type}:${el.x1.toFixed(1)}:${el.strokeWidth}`
-      }
-      return `${el.id}:${el.type}:${el.strokeWidth}`
-    })
-    .join('|')
+  return generatePortrait(input).structureSignature
 }
 
 describe('portraitGenerator', () => {
@@ -54,6 +40,7 @@ describe('portraitGenerator', () => {
     const b = generatePortrait(input)
     expect(a).toEqual(b)
     expect(a.elements.map((el) => el.id)).toEqual(b.elements.map((el) => el.id))
+    expect(a.structureSignature).toEqual(b.structureSignature)
   })
 
   it('reacts to category count changes with stable prior ids', () => {
@@ -73,7 +60,7 @@ describe('portraitGenerator', () => {
 
     expect(afterIds.length).toBeGreaterThan(beforeIds.length)
     for (const id of beforeIds) {
-      if (id.startsWith('base-')) continue
+      if (id.startsWith('base-') || id.startsWith('fav-')) continue
       expect(afterIds).toContain(id)
     }
 
@@ -86,20 +73,26 @@ describe('portraitGenerator', () => {
   it('uses different geometry for different seeds', () => {
     const a = generatePortrait(baseInput({ seed: 1, countsByCategory: { GAME: 3 } }))
     const b = generatePortrait(baseInput({ seed: 99, countsByCategory: { GAME: 3 } }))
-    expect(a.elements).not.toEqual(b.elements)
+    expect(a.structureSignature).not.toEqual(b.structureSignature)
   })
 
-  it('guest portrait is stable', () => {
+  it('guest portrait is stable and finished-looking', () => {
     const a = generatePortrait(guestPortraitInput())
     const b = generatePortrait(guestPortraitInput())
     expect(a).toEqual(b)
-    expect(a.elements.length).toBeGreaterThan(0)
+    expect(a.elements.length).toBeGreaterThanOrEqual(portraitRules.layers.baseElements)
   })
 
   it('createRng is deterministic', () => {
     const a = createRng(123)
     const b = createRng(123)
     expect([a(), a(), a()]).toEqual([b(), b(), b()])
+  })
+
+  it('new profile (activated empty) differs from guest seed geometry', () => {
+    const guest = sceneSignature(guestPortraitInput())
+    const personal = sceneSignature(baseInput({ seed: 99_001 }))
+    expect(personal).not.toEqual(guest)
   })
 
   it('changes SVG scene for purpose with empty countsByCategory', () => {
@@ -110,21 +103,79 @@ describe('portraitGenerator', () => {
       }),
     )
     expect(purpose).not.toEqual(empty)
-    expect(generatePortrait(baseInput({ countsByAction: { PURPOSE_SELECTED: 1 } })).elements.some((el) =>
-      el.id.startsWith('purpose-'),
-    )).toBe(true)
+    expect(
+      generatePortrait(baseInput({ countsByAction: { PURPOSE_SELECTED: 1 } })).elements.some((el) =>
+        el.id.startsWith('purpose-'),
+      ),
+    ).toBe(true)
   })
 
-  it('changes SVG scene for route, favorite, attended with empty categories', () => {
+  it('changes SVG scene for route, favorite, attended, visit, scan', () => {
     const empty = sceneSignature(baseInput())
     const route = sceneSignature(baseInput({ countsByAction: { ROUTE_SELECTED: 1 } }))
     const fav = sceneSignature(baseInput({ countsByAction: { EVENT_FAVORITED: 1 } }))
     const attended = sceneSignature(baseInput({ countsByAction: { EVENT_ATTENDED: 1 } }))
     const visit = sceneSignature(baseInput({ visits: 1 }))
+    const scan = sceneSignature(baseInput({ countsByAction: { ARTWORK_SCANNED: 1 } }))
     expect(route).not.toEqual(empty)
     expect(fav).not.toEqual(empty)
     expect(attended).not.toEqual(empty)
     expect(visit).not.toEqual(empty)
+    expect(scan).not.toEqual(empty)
+  })
+
+  it('favorite after purpose+route changes structure signature (DEF-02 regression)', () => {
+    const route = baseInput({
+      countsByAction: { PURPOSE_SELECTED: 1, ROUTE_SELECTED: 1 },
+    })
+    const afterFav = baseInput({
+      countsByCategory: { EXHIBITION: 2 },
+      countsByAction: {
+        PURPOSE_SELECTED: 1,
+        ROUTE_SELECTED: 1,
+        EVENT_VIEWED: 1,
+        EVENT_FAVORITED: 1,
+      },
+    })
+    const before = generatePortrait(route)
+    const after = generatePortrait(afterFav)
+    expect(after.structureSignature).not.toEqual(before.structureSignature)
+    expect(after.elements.some((el) => el.id.startsWith('fav-'))).toBe(true)
+    // Geometry of at least one pre-existing id must also morph (favorite mutate).
+    const beforeById = new Map(before.elements.map((el) => [el.id, el]))
+    const mutated = after.elements.some((el) => {
+      const prev = beforeById.get(el.id)
+      return prev != null && JSON.stringify(prev) !== JSON.stringify(el)
+    })
+    expect(mutated).toBe(true)
+  })
+
+  it('unfavorite (EVENT_FAVORITED drop) changes structure', () => {
+    const withFav = sceneSignature(
+      baseInput({
+        countsByAction: { PURPOSE_SELECTED: 1, ROUTE_SELECTED: 1, EVENT_FAVORITED: 1 },
+      }),
+    )
+    const without = sceneSignature(
+      baseInput({
+        countsByAction: { PURPOSE_SELECTED: 1, ROUTE_SELECTED: 1, EVENT_FAVORITED: 0 },
+      }),
+    )
+    expect(withFav).not.toEqual(without)
+  })
+
+  it('identical event re-send input does not change portrait', () => {
+    const input = baseInput({
+      countsByAction: {
+        PURPOSE_SELECTED: 1,
+        ROUTE_SELECTED: 1,
+        EVENT_VIEWED: 2,
+        EVENT_FAVORITED: 1,
+      },
+      countsByCategory: { EXHIBITION: 2 },
+      visits: 1,
+    })
+    expect(generatePortrait(input)).toEqual(generatePortrait(input))
   })
 
   it('reload-stable: same action input yields identical scene', () => {
@@ -141,7 +192,7 @@ describe('portraitGenerator', () => {
     expect(generatePortrait(input)).toEqual(generatePortrait(input))
   })
 
-  it('mutates existing elements at density cap instead of growing forever', () => {
+  it('mutates existing elements at global density cap instead of growing forever', () => {
     const heavy = baseInput({
       countsByCategory: {
         EXHIBITION: 20,
@@ -162,5 +213,61 @@ describe('portraitGenerator', () => {
     })
     const scene = generatePortrait(heavy)
     expect(scene.elements.length).toBeLessThanOrEqual(portraitRules.densityCap)
+  })
+
+  it('layer saturation mutates rather than ignoring further pressure', () => {
+    const mid = baseInput({
+      countsByCategory: {
+        EXHIBITION: 8,
+        PERFORMANCE: 8,
+        GAME: 8,
+        WORKSHOP: 4,
+        MEDIATOR_TOUR: 6,
+      },
+      countsByAction: {
+        EVENT_FAVORITED: 2,
+        EVENT_ATTENDED: 2,
+        PURPOSE_SELECTED: 2,
+        ROUTE_SELECTED: 2,
+        ARTWORK_SCANNED: 3,
+      },
+      visits: 3,
+    })
+    const a = generatePortrait(mid)
+    const heavier = {
+      ...mid,
+      countsByAction: {
+        ...mid.countsByAction,
+        EVENT_FAVORITED: 3,
+        EVENT_ATTENDED: 4,
+      },
+      visits: 5,
+    }
+    const b = generatePortrait(heavier)
+    expect(a.elements.length).toBeLessThanOrEqual(portraitRules.densityCap)
+    expect(b.elements.length).toBeLessThanOrEqual(portraitRules.densityCap)
+    expect(b.structureSignature).not.toEqual(a.structureSignature)
+  })
+
+  it('maps categories to intended form families', () => {
+    const exhibition = generatePortrait(baseInput({ countsByCategory: { EXHIBITION: 2 } }))
+    const performance = generatePortrait(baseInput({ countsByCategory: { PERFORMANCE: 2 } }))
+    const game = generatePortrait(baseInput({ countsByCategory: { GAME: 2 } }))
+    const workshop = generatePortrait(baseInput({ countsByCategory: { WORKSHOP: 2 } }))
+    const tour = generatePortrait(baseInput({ countsByCategory: { MEDIATOR_TOUR: 2 } }))
+
+    expect(exhibition.elements.some((el) => el.id.startsWith('exhibition-') && el.type === 'rect')).toBe(
+      true,
+    )
+    expect(performance.elements.some((el) => el.id.startsWith('performance-') && el.type === 'line')).toBe(
+      true,
+    )
+    expect(game.elements.some((el) => el.id.startsWith('game-') && el.type === 'path')).toBe(true)
+    expect(workshop.elements.some((el) => el.id.startsWith('workshop-') && el.type === 'path')).toBe(
+      true,
+    )
+    expect(tour.elements.some((el) => el.id.startsWith('mediator_tour-') && el.type === 'path')).toBe(
+      true,
+    )
   })
 })

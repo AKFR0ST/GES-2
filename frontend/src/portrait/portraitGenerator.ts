@@ -2,17 +2,21 @@ import { portraitRules, type CategoryKind, type PortraitRules } from './portrait
 import {
   clamp,
   createRng,
+  hashString,
   makeArrow,
   makeCircle,
+  makeDots,
   makeGrid,
+  makeHatch,
   makeLine,
   makeRect,
   mixSeed,
+  type CompositionGuide,
   type SvgPrimitive,
 } from './svgPrimitives'
 
 export type { SvgPrimitive } from './svgPrimitives'
-export { createRng, mixSeed } from './svgPrimitives'
+export { createRng, mixSeed, hashString } from './svgPrimitives'
 
 export type PortraitInput = {
   seed: number
@@ -26,10 +30,16 @@ export type PortraitScene = {
   background: string
   foreground: string
   elements: SvgPrimitive[]
+  /** Stable structural fingerprint for tests / e2e waits (geometry, not CSS). */
+  structureSignature: string
 }
 
 function actionCount(input: PortraitInput, type: string): number {
   return Math.max(0, input.countsByAction[type] ?? 0)
+}
+
+function guideOf(rules: PortraitRules): CompositionGuide {
+  return rules.composition
 }
 
 function makePrimitive(
@@ -39,20 +49,90 @@ function makePrimitive(
   rules: PortraitRules,
   strokeWidth?: number,
   opacity = 1,
+  opts?: { fillBias?: number; dominant?: boolean; dashed?: boolean; small?: boolean },
 ): SvgPrimitive {
   const layout = { size: rules.size, margin: rules.margin }
+  const guide = guideOf(rules)
   const stroke = strokeWidth ?? rules.stroke.medium
   switch (kind) {
     case 'rect':
-      return makeRect(id, rng, layout, stroke, opacity)
+      return makeRect(id, rng, layout, stroke, opacity, {
+        fillBias: opts?.fillBias,
+        guide,
+        dominant: opts?.dominant,
+      })
     case 'line':
-      return makeLine(id, rng, layout, stroke, opacity)
+      return makeLine(id, rng, layout, stroke, opacity, { guide, diagonal: true })
     case 'circle':
-      return makeCircle(id, rng, layout, stroke, opacity)
+      return makeCircle(id, rng, layout, stroke, opacity, {
+        fillBias: opts?.fillBias,
+        guide,
+        small: opts?.small,
+      })
     case 'grid':
-      return makeGrid(id, rng, layout, stroke, opacity)
+      return makeGrid(id, rng, layout, stroke, opacity, { guide })
     case 'arrow':
-      return makeArrow(id, rng, layout, stroke, opacity)
+      return makeArrow(id, rng, layout, stroke, opacity, {
+        guide,
+        dashed: opts?.dashed,
+      })
+    case 'hatch':
+      return makeHatch(id, rng, layout, stroke, opacity, { guide })
+    case 'dots':
+      return makeDots(id, rng, layout, stroke, opacity, { guide })
+  }
+}
+
+/** Deterministic in-place mutation: thickness / size / orientation / texture accent. */
+export function mutatePrimitive(el: SvgPrimitive, rng: () => number): SvgPrimitive {
+  const strokeBump = 0.35 + rng() * 1.4
+  const opacity = clamp((el.opacity ?? 1) * (0.72 + rng() * 0.45), 0.32, 1)
+  switch (el.type) {
+    case 'rect': {
+      const scale = 0.82 + rng() * 0.45
+      return {
+        ...el,
+        x: el.x + (rng() - 0.5) * 8,
+        y: el.y + (rng() - 0.5) * 8,
+        width: el.width * scale,
+        height: el.height * scale,
+        strokeWidth: el.strokeWidth + strokeBump,
+        fill: rng() > 0.7 ? (el.fill === 'none' ? '#000000' : 'none') : el.fill,
+        opacity,
+      }
+    }
+    case 'line': {
+      const dx = (rng() - 0.5) * 14
+      const dy = (rng() - 0.5) * 14
+      return {
+        ...el,
+        x1: el.x1 + dx,
+        y1: el.y1 + dy,
+        x2: el.x2 - dx * 0.6,
+        y2: el.y2 - dy * 0.6,
+        strokeWidth: el.strokeWidth + strokeBump,
+        opacity,
+      }
+    }
+    case 'circle':
+      return {
+        ...el,
+        cx: el.cx + (rng() - 0.5) * 10,
+        cy: el.cy + (rng() - 0.5) * 10,
+        r: el.r * (0.75 + rng() * 0.55),
+        strokeWidth: el.strokeWidth + strokeBump,
+        fill: rng() > 0.65 ? (el.fill === 'none' ? '#000000' : 'none') : el.fill,
+        opacity,
+      }
+    case 'path': {
+      // Orientation / texture accent via stroke + opacity; path `d` stays stable for id identity.
+      return {
+        ...el,
+        strokeWidth: el.strokeWidth + strokeBump,
+        opacity,
+        fill: rng() > 0.8 ? (el.fill === 'none' ? '#000000' : 'none') : el.fill,
+      }
+    }
   }
 }
 
@@ -67,52 +147,9 @@ function pushCapped(
     elements.push(next)
     return
   }
-  // At cap: mutate an existing element (thickness / size / orientation / opacity).
   const rng = createRng(mixSeed(input.seed, `mutate:${mutationSalt}:${elements.length}`))
   const idx = Math.floor(rng() * elements.length)
-  const target = elements[idx]
-  elements[idx] = mutatePrimitive(target, rng)
-}
-
-function mutatePrimitive(el: SvgPrimitive, rng: () => number): SvgPrimitive {
-  const strokeBump = 0.4 + rng() * 1.2
-  const opacity = clamp((el.opacity ?? 1) * (0.75 + rng() * 0.4), 0.35, 1)
-  switch (el.type) {
-    case 'rect':
-      return {
-        ...el,
-        width: el.width * (0.85 + rng() * 0.4),
-        height: el.height * (0.85 + rng() * 0.4),
-        strokeWidth: el.strokeWidth + strokeBump,
-        opacity,
-      }
-    case 'line': {
-      const dx = (rng() - 0.5) * 12
-      const dy = (rng() - 0.5) * 12
-      return {
-        ...el,
-        x1: el.x1 + dx,
-        y1: el.y1 + dy,
-        x2: el.x2 - dx,
-        y2: el.y2 - dy,
-        strokeWidth: el.strokeWidth + strokeBump,
-        opacity,
-      }
-    }
-    case 'circle':
-      return {
-        ...el,
-        r: el.r * (0.8 + rng() * 0.5),
-        strokeWidth: el.strokeWidth + strokeBump,
-        opacity,
-      }
-    case 'path':
-      return {
-        ...el,
-        strokeWidth: el.strokeWidth + strokeBump,
-        opacity,
-      }
-  }
+  elements[idx] = mutatePrimitive(elements[idx], rng)
 }
 
 function elementCountForCategory(
@@ -129,13 +166,38 @@ function elementCountForCategory(
   const visitFactor = 1 + Math.max(0, input.visits) * rules.visitBoost * 0.35
   const attendedFactor = 1 + actionCount(input, 'EVENT_ATTENDED') * 0.4
 
-  const weighted = rawCount * rule.weight * favoriteFactor * visitFactor * attendedFactor
+  let extras = 0
+  for (const [action, weight] of Object.entries(rules.actionExtras)) {
+    extras += actionCount(input, action) * weight
+  }
+
+  const weighted =
+    rawCount * rule.weight * favoriteFactor * visitFactor * attendedFactor + extras * 0.04
   return clamp(Math.floor(weighted), 0, rule.max)
 }
 
+function structureSignatureOf(elements: SvgPrimitive[]): string {
+  return elements
+    .map((el) => {
+      switch (el.type) {
+        case 'rect':
+          return `rect#${el.id}:{x=${el.x},y=${el.y},width=${el.width},height=${el.height},opacity=${el.opacity ?? 1},stroke-width=${el.strokeWidth},fill=${el.fill}}`
+        case 'line':
+          return `line#${el.id}:{x1=${el.x1},y1=${el.y1},x2=${el.x2},y2=${el.y2},opacity=${el.opacity ?? 1},stroke-width=${el.strokeWidth}}`
+        case 'circle':
+          return `circle#${el.id}:{cx=${el.cx},cy=${el.cy},r=${el.r},opacity=${el.opacity ?? 1},stroke-width=${el.strokeWidth},fill=${el.fill}}`
+        case 'path':
+          return `path#${el.id}:{d=${el.d},opacity=${el.opacity ?? 1},stroke-width=${el.strokeWidth},fill=${el.fill}}`
+      }
+    })
+    .slice()
+    .sort()
+    .join('|')
+}
+
 /**
- * Pure deterministic portrait scene with layered contributions:
- * base → purpose/route → event categories → artworks → visits → accents.
+ * Pure deterministic portrait scene with composition rules:
+ * base → purpose/route → views → categories → favorites → intents → artworks → visits → attended.
  * Same input → same SVG primitives with stable ids.
  */
 export function generatePortrait(
@@ -144,41 +206,44 @@ export function generatePortrait(
 ): PortraitScene {
   const elements: SvgPrimitive[] = []
   const layout = { size: rules.size, margin: rules.margin }
+  const guide = guideOf(rules)
   const categoryOrder = Object.keys(rules.categories)
 
-  // Layer: base (create / guest)
+  // Layer: base — finished-looking guest / create frame (dominant + small accent + line)
   const baseCount = rules.layers.baseElements
   for (let i = 0; i < baseCount; i++) {
     const id = `base-${i}`
     const rng = createRng(mixSeed(input.seed, `base:${i}`))
-    const kind: CategoryKind = i % 3 === 0 ? 'rect' : i % 3 === 1 ? 'line' : 'circle'
+    const kind: CategoryKind =
+      i === 0 ? 'rect' : i === 1 ? 'line' : i === 2 ? 'circle' : 'hatch'
     pushCapped(
       elements,
       rules,
-      makePrimitive(kind, id, rng, rules, rules.stroke.thin),
+      makePrimitive(kind, id, rng, rules, rules.stroke.thin, 1, {
+        dominant: i === 0,
+        fillBias: i === 0 ? 0.35 : 0.15,
+        small: i === 2,
+      }),
       id,
       input,
     )
   }
 
-  // Layer: purpose → line
-  const purposeN = Math.min(
-    rules.layers.purposeLines,
-    actionCount(input, 'PURPOSE_SELECTED'),
-  )
+  // Layer: purpose → expressive lines
+  const purposeN = Math.min(rules.layers.purposeLines, actionCount(input, 'PURPOSE_SELECTED'))
   for (let i = 0; i < purposeN; i++) {
     const id = `purpose-${i}`
     const rng = createRng(mixSeed(input.seed, `purpose:${i}`))
     pushCapped(
       elements,
       rules,
-      makeLine(id, rng, layout, rules.stroke.medium),
+      makeLine(id, rng, layout, rules.stroke.medium, 1, { guide, diagonal: true }),
       id,
       input,
     )
   }
 
-  // Layer: route → dashed/arrow
+  // Layer: route → directed compositional links (arrows)
   const routeN = Math.min(rules.layers.routeArrows, actionCount(input, 'ROUTE_SELECTED'))
   for (let i = 0; i < routeN; i++) {
     const id = `route-${i}`
@@ -186,13 +251,13 @@ export function generatePortrait(
     pushCapped(
       elements,
       rules,
-      makeArrow(id, rng, layout, rules.stroke.thin),
+      makeArrow(id, rng, layout, rules.stroke.thin, 1, { guide, dashed: true }),
       id,
       input,
     )
   }
 
-  // Layer: event view → small category element (even without countsByCategory mass)
+  // Layer: event view → small accents
   const viewN = Math.min(rules.layers.viewSmall, actionCount(input, 'EVENT_VIEWED'))
   for (let i = 0; i < viewN; i++) {
     const id = `view-${i}`
@@ -200,13 +265,17 @@ export function generatePortrait(
     pushCapped(
       elements,
       rules,
-      makeCircle(id, rng, layout, rules.stroke.thin, 0.7),
+      makeCircle(id, rng, layout, rules.stroke.thin, 0.75, {
+        guide,
+        small: true,
+        fillBias: 0.5,
+      }),
       id,
       input,
     )
   }
 
-  // Layer: event categories from countsByCategory
+  // Layer: event categories (data→form mapping)
   for (const category of categoryOrder) {
     const rule = rules.categories[category]
     const count = elementCountForCategory(
@@ -218,28 +287,45 @@ export function generatePortrait(
     for (let i = 0; i < count; i++) {
       const id = `${category.toLowerCase()}-${i}`
       const rng = createRng(mixSeed(input.seed, `${category}:${i}`))
-      pushCapped(
-        elements,
-        rules,
-        makePrimitive(rule.kind, id, rng, rules),
-        id,
-        input,
-      )
+      // At per-category max, further pressure mutates rather than ignoring.
+      if (i >= rule.max) break
+      const el = makePrimitive(rule.kind, id, rng, rules, rules.stroke.medium, 1, {
+        fillBias: rule.fillBias,
+        dominant: i === 0,
+      })
+      if (elements.length >= rules.densityCap) {
+        pushCapped(elements, rules, el, id, input)
+      } else {
+        elements.push(el)
+      }
     }
   }
 
-  // Layer: favorite → accent (thicker stroke / fill bias via thicker stroke)
-  const favN = Math.min(rules.layers.favoriteAccents, actionCount(input, 'EVENT_FAVORITED'))
+  // Layer: favorite → strong accent + mutate existing (DEF-02: always visible geometry change)
+  const favCount = actionCount(input, 'EVENT_FAVORITED')
+  const favN = Math.min(rules.layers.favoriteAccents, favCount)
   for (let i = 0; i < favN; i++) {
     const id = `fav-${i}`
     const rng = createRng(mixSeed(input.seed, `fav:${i}`))
     pushCapped(
       elements,
       rules,
-      makeRect(id, rng, layout, rules.stroke.thick),
+      makeRect(id, rng, layout, rules.stroke.heavy, 1, {
+        guide,
+        fillBias: 0.7,
+        dominant: i === 0,
+      }),
       id,
       input,
     )
+  }
+  if (favCount > 0) {
+    const mutateN = Math.min(elements.length, Math.max(1, favCount))
+    for (let i = 0; i < mutateN; i++) {
+      const rng = createRng(mixSeed(input.seed, `fav-mutate:${favCount}:${i}`))
+      const idx = Math.floor(rng() * elements.length)
+      elements[idx] = mutatePrimitive(elements[idx], rng)
+    }
   }
 
   // Layer: register / purchase → expressive
@@ -253,13 +339,13 @@ export function generatePortrait(
     pushCapped(
       elements,
       rules,
-      makePrimitive(i % 2 === 0 ? 'grid' : 'arrow', id, rng, rules, rules.stroke.thick),
+      makePrimitive(i % 2 === 0 ? 'hatch' : 'arrow', id, rng, rules, rules.stroke.thick),
       id,
       input,
     )
   }
 
-  // Layer: artwork scan → detail
+  // Layer: artwork scan → detail / texture
   const artN = Math.min(
     rules.layers.artworkDetails,
     actionCount(input, 'ARTWORK_SCANNED') + Math.min(1, actionCount(input, 'ARTWORK_VIEWED')),
@@ -270,13 +356,29 @@ export function generatePortrait(
     pushCapped(
       elements,
       rules,
-      makeGrid(id, rng, layout, rules.stroke.thin),
+      makeHatch(id, rng, layout, rules.stroke.thin, 0.85, { guide }),
       id,
       input,
     )
   }
 
-  // Layer: visits
+  // Extra texture marks from workshop pressure + scans
+  const texturePressure =
+    (input.countsByCategory.WORKSHOP ?? 0) + actionCount(input, 'ARTWORK_SCANNED')
+  const texN = Math.min(rules.layers.textureMarks, texturePressure)
+  for (let i = 0; i < texN; i++) {
+    const id = `tex-${i}`
+    const rng = createRng(mixSeed(input.seed, `tex:${i}`))
+    pushCapped(
+      elements,
+      rules,
+      makeGrid(id, rng, layout, rules.stroke.thin, 0.7, { guide }),
+      id,
+      input,
+    )
+  }
+
+  // Layer: visits (includes DEMO_SIMULATED digital visits — same visit counter)
   const visitN = Math.min(rules.layers.visitRects, Math.max(0, input.visits))
   for (let i = 0; i < visitN; i++) {
     const id = `visit-${i}`
@@ -284,13 +386,17 @@ export function generatePortrait(
     pushCapped(
       elements,
       rules,
-      makeRect(id, rng, layout, rules.stroke.medium),
+      makeRect(id, rng, layout, rules.stroke.medium, 1, {
+        guide,
+        fillBias: 0.25,
+        dominant: i === 0,
+      }),
       id,
       input,
     )
   }
 
-  // Layer: EVENT_ATTENDED → major transform (bold extras + mutate existing)
+  // Layer: EVENT_ATTENDED → strongest transform
   const attended = actionCount(input, 'EVENT_ATTENDED')
   if (attended > 0) {
     const majorN = Math.min(rules.layers.attendedMajor, attended)
@@ -300,12 +406,11 @@ export function generatePortrait(
       pushCapped(
         elements,
         rules,
-        makePrimitive('arrow', id, rng, rules, rules.stroke.thick),
+        makePrimitive('arrow', id, rng, rules, rules.stroke.heavy, 1, { dashed: false }),
         id,
         input,
       )
     }
-    // Mutate a few existing elements as a "major transform"
     const mutateCount = Math.min(elements.length, attended * 2)
     for (let i = 0; i < mutateCount; i++) {
       const rng = createRng(mixSeed(input.seed, `attended-mutate:${i}`))
@@ -319,6 +424,7 @@ export function generatePortrait(
     background: rules.palette.bg,
     foreground: rules.palette.fg,
     elements,
+    structureSignature: structureSignatureOf(elements),
   }
 }
 
@@ -326,6 +432,16 @@ export function generatePortrait(
 export function guestPortraitInput(seed: number = portraitRules.guestSeed): PortraitInput {
   return {
     seed,
+    countsByCategory: {},
+    countsByAction: {},
+    visits: 0,
+  }
+}
+
+/** Personal base while stats are still loading (activated, not guest seed). */
+export function pendingPersonalPortraitInput(visitorId: string): PortraitInput {
+  return {
+    seed: hashString(visitorId) >>> 0,
     countsByCategory: {},
     countsByAction: {},
     visits: 0,

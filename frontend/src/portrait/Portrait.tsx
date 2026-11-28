@@ -15,14 +15,14 @@ type PortraitProps = {
 
 function Primitive({
   el,
-  isNew,
+  animClass,
   stroke,
 }: {
   el: SvgPrimitive
-  isNew: boolean
+  animClass: string
   stroke: string
 }) {
-  const className = isNew ? 'portrait-el portrait-el-enter' : 'portrait-el'
+  const className = animClass ? `portrait-el ${animClass}` : 'portrait-el'
   switch (el.type) {
     case 'rect':
       return (
@@ -82,26 +82,47 @@ function Primitive({
   }
 }
 
+function elementGeomKey(el: SvgPrimitive): string {
+  switch (el.type) {
+    case 'rect':
+      return `${el.x}:${el.y}:${el.width}:${el.height}:${el.strokeWidth}:${el.fill}:${el.opacity ?? 1}`
+    case 'line':
+      return `${el.x1}:${el.y1}:${el.x2}:${el.y2}:${el.strokeWidth}:${el.opacity ?? 1}`
+    case 'circle':
+      return `${el.cx}:${el.cy}:${el.r}:${el.strokeWidth}:${el.fill}:${el.opacity ?? 1}`
+    case 'path':
+      return `${el.d}:${el.strokeWidth}:${el.fill}:${el.opacity ?? 1}`
+  }
+}
+
 export function Portrait({ input, label = 'Персональный портрет', className }: PortraitProps) {
   const scene = generatePortrait(input, portraitRules)
-  const elementKey = scene.elements.map((el) => el.id).join('|')
-  const prevIdsRef = useRef<Set<string>>(new Set())
-  const [newIds, setNewIds] = useState<Set<string>>(new Set())
+  const prevGeomRef = useRef<Map<string, string>>(new Map())
+  const [animById, setAnimById] = useState<Map<string, string>>(new Map())
 
   useEffect(() => {
-    const current = new Set(elementKey ? elementKey.split('|') : [])
-    const added = new Set<string>()
-    for (const id of current) {
-      if (!prevIdsRef.current.has(id) && prevIdsRef.current.size > 0) {
-        added.add(id)
+    const nextAnim = new Map<string, string>()
+    const nextGeom = new Map<string, string>()
+    const hadPrior = prevGeomRef.current.size > 0
+
+    for (const el of scene.elements) {
+      const geom = elementGeomKey(el)
+      nextGeom.set(el.id, geom)
+      if (!hadPrior) continue
+      const prev = prevGeomRef.current.get(el.id)
+      if (prev == null) {
+        nextAnim.set(el.id, 'portrait-el-enter')
+      } else if (prev !== geom) {
+        nextAnim.set(el.id, 'portrait-el-morph')
       }
     }
-    prevIdsRef.current = current
-    setNewIds(added)
-    if (added.size === 0) return
-    const timer = window.setTimeout(() => setNewIds(new Set()), 900)
+
+    prevGeomRef.current = nextGeom
+    setAnimById(nextAnim)
+    if (nextAnim.size === 0) return
+    const timer = window.setTimeout(() => setAnimById(new Map()), 900)
     return () => window.clearTimeout(timer)
-  }, [elementKey])
+  }, [scene.structureSignature])
 
   return (
     <figure className={className ? `portrait ${className}` : 'portrait'}>
@@ -110,8 +131,8 @@ export function Portrait({ input, label = 'Персональный портре
         aria-label={label}
         viewBox={`0 0 ${scene.size} ${scene.size}`}
         width="100%"
-        height="auto"
         className="portrait-svg"
+        data-portrait-revision={scene.structureSignature.slice(0, 96)}
       >
         <title>{label}</title>
         <rect
@@ -125,7 +146,7 @@ export function Portrait({ input, label = 'Персональный портре
           <Primitive
             key={el.id}
             el={el}
-            isNew={newIds.has(el.id)}
+            animClass={animById.get(el.id) ?? ''}
             stroke={scene.foreground}
           />
         ))}

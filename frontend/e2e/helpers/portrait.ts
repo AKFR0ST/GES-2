@@ -101,6 +101,29 @@ export async function savePortraitSnapshot(
   return { png: pngPath, svg, signature }
 }
 
+/** Wait until portrait SVG revision attribute settles (stats-driven render). */
+export async function waitForPortraitRevision(
+  page: Page,
+  previousRevision?: string | null,
+  timeout = 20_000,
+): Promise<string> {
+  const svg = page.locator('svg.portrait-svg').first()
+  await svg.waitFor({ state: 'visible', timeout })
+  await page.waitForFunction(
+    ({ prev }) => {
+      const el = document.querySelector('svg.portrait-svg')
+      if (!el) return false
+      const rev = el.getAttribute('data-portrait-revision') ?? ''
+      if (!rev) return false
+      if (prev && rev === prev) return false
+      return true
+    },
+    { prev: previousRevision ?? null },
+    { timeout },
+  )
+  return (await svg.getAttribute('data-portrait-revision')) ?? ''
+}
+
 /** Wait until visitor bootstrap finished (guest CTA or activated profile). */
 export async function waitForVisitorReady(page: Page): Promise<'guest' | 'activated'> {
   const create = page.getByRole('button', { name: 'Создать мой портрет' })

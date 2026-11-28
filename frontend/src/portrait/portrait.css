@@ -13,29 +13,54 @@
   display: block;
   width: 100%;
   height: auto;
+  aspect-ratio: 1 / 1;
   border: 1px solid #000;
   background: #fff;
 }
 
 .portrait-el {
   vector-effect: non-scaling-stroke;
+  transform-box: fill-box;
+  transform-origin: center;
 }
 
 .portrait-el-enter {
-  animation: portrait-fade-in 0.7s ease-out;
+  animation: portrait-appear 0.65s ease-out both;
 }
 
-@keyframes portrait-fade-in {
+.portrait-el-morph {
+  animation: portrait-morph 0.7s ease-in-out both;
+}
+
+@keyframes portrait-appear {
   from {
     opacity: 0;
+    transform: scale(0.86);
   }
   to {
     opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes portrait-morph {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.94) translateY(2px);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.03) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .portrait-el-enter {
+  .portrait-el-enter,
+  .portrait-el-morph {
     animation: none;
   }
 }
