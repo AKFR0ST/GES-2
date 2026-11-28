@@ -54,8 +54,8 @@ test.describe('CRM contact + export hygiene', () => {
       fs.unlinkSync(tmp)
     }
 
-    await page.goto('/app/portrait')
-    await expect(page.getByRole('heading', { name: 'Мой портрет' })).toBeVisible({ timeout: 30_000 })
+    await page.goto('/app/profile')
+    await expect(page.getByRole('heading', { name: 'Мой профиль' })).toBeVisible({ timeout: 30_000 })
     const clearBtn = page.getByRole('button', { name: 'Удалить контакт' })
     if (await clearBtn.isVisible().catch(() => false)) {
       await clearBtn.click()

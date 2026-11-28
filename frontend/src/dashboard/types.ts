@@ -131,6 +131,19 @@ export type AnalyticsResponse = {
   }
   insights: InsightTemplate[]
   segments: SegmentMetric[]
+  familiarity?: {
+    amongLinked: Record<string, number>
+    linkedProfiles: number
+    note: string
+  }
+  linkFunnel?: {
+    temporaryProfiles: number
+    linkedProfiles: number
+    activatedInPeriod: number
+    linkedInPeriod: number
+    linkRateAmongActivatedInPeriod: number | null
+    note: string
+  }
 }
 
 export type RecommendationsResponse = {

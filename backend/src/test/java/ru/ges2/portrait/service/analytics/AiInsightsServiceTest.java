@@ -19,9 +19,11 @@ import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.DataQuality;
 import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.DigitalCoverage;
 import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.DigitalVisitMetrics;
 import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.DwellMetrics;
+import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.FamiliarityMetrics;
 import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.GoalMetrics;
 import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.InsightTemplate;
 import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.InterestMetrics;
+import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.LinkFunnelMetrics;
 import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.UniquePhysicalVisitors;
 
 @ExtendWith(MockitoExtension.class)
@@ -114,6 +116,8 @@ class AiInsightsServiceTest {
                 "limit",
                 "Ask purpose",
                 null)),
-        List.of());
+        List.of(),
+        new FamiliarityMetrics(Map.of("FIRST_TIME", 0L, "RETURNING", 0L, "UNKNOWN", 0L, "UNSET", 0L), 0, "test"),
+        new LinkFunnelMetrics(0, 0, 0, 0, null, "test"));
   }
 }

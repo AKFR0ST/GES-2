@@ -136,7 +136,6 @@ export function VisitorHomePage() {
     setGeoHint(null)
     setGeoState('checked-in')
     setVisitMarked(true)
-    // Do not carry purpose into a later visit without a fresh choice.
     setSelectedPurpose(null)
     void refresh()
   }
@@ -254,7 +253,6 @@ export function VisitorHomePage() {
     await requestGeoAndCheckIn()
   }
 
-  // One-shot auto geo when already consented + permission likely granted (real mode only).
   useEffect(() => {
     if (autoGeoTriedRef.current || geoDeniedRef.current) return
     if (!canRecord || demoCheckInEnabled || visitMarked) return
@@ -287,8 +285,10 @@ export function VisitorHomePage() {
     <section className="page visitor-home">
       <header className="home-header">
         <p className="home-brand">ГЭС-2</p>
-        <h1 className="visually-hidden">Главная</h1>
+        <h1 className="visually-hidden">Карта</h1>
       </header>
+
+      <FloorPlan />
 
       <section className="section visit-block" aria-labelledby="checkin-heading">
         <h2 id="checkin-heading">Посещение</h2>
@@ -440,10 +440,6 @@ export function VisitorHomePage() {
         </section>
       ) : null}
 
-      <FloorPlan />
-
-      <HomeCollectivePortrait />
-
       <section className="section" aria-labelledby="purpose-heading">
         <h2 id="purpose-heading">Цель визита</h2>
         <p className="muted">По желанию — не обязательно.</p>
@@ -472,6 +468,8 @@ export function VisitorHomePage() {
           <p className="muted visually-hidden">Выбрано: {purposeLabel(selectedPurpose)}</p>
         ) : null}
       </section>
+
+      <HomeCollectivePortrait />
 
       <section className="section" aria-labelledby="today-heading">
         <h2 id="today-heading">Сегодня в ГЭС-2</h2>

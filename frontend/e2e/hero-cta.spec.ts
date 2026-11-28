@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 
 /**
- * Stage 12 — first viewport: brand + visit CTA + personalization (no hero portrait).
+ * Stage 13.2 — first viewport: brand + official floor plan (visit CTA follows map).
  */
 const VIEWPORTS = [
   { name: 'w360', width: 360, height: 800 },
@@ -9,11 +9,9 @@ const VIEWPORTS = [
   { name: 'w430', width: 430, height: 932 },
 ] as const
 
-test.describe('Home primary CTA in first viewport', () => {
+test.describe('Home primary surface in first viewport', () => {
   for (const vp of VIEWPORTS) {
-    test(`visit / personalization CTA visible at ${vp.width}×${vp.height}`, async ({
-      page,
-    }, testInfo) => {
+    test(`floor plan visible at ${vp.width}×${vp.height}`, async ({ page }, testInfo) => {
       test.skip(testInfo.project.name !== 'desktop-chromium', 'Viewport matrix on chromium')
       await page.setViewportSize({ width: vp.width, height: vp.height })
       await page.goto('/app')
@@ -21,18 +19,18 @@ test.describe('Home primary CTA in first viewport', () => {
       await expect(page.getByText('ГЭС-2').first()).toBeVisible()
       await expect(page.locator('svg.portrait-svg')).toHaveCount(0)
 
-      const cta = page.getByTestId('mark-visit-cta').or(page.getByTestId('enable-personalization'))
-      await expect(cta.first()).toBeVisible()
-
-      const box = await cta.first().boundingBox()
-      expect(box, 'CTA bounding box').toBeTruthy()
+      const plan = page.getByTestId('floor-plan')
+      await expect(plan).toBeVisible()
+      const box = await plan.boundingBox()
+      expect(box, 'floor plan bounding box').toBeTruthy()
       if (!box) return
 
-      expect(box.y, 'CTA top').toBeGreaterThanOrEqual(-1)
-      expect(box.y + box.height, 'CTA bottom within viewport').toBeLessThanOrEqual(vp.height + 1)
-      expect(box.x, 'CTA left').toBeGreaterThanOrEqual(-1)
-      expect(box.x + box.width, 'CTA right').toBeLessThanOrEqual(vp.width + 1)
-      expect(box.height, 'CTA tap height').toBeGreaterThanOrEqual(40)
+      expect(box.y, 'plan top').toBeGreaterThanOrEqual(-1)
+      expect(box.y, 'plan starts in first viewport').toBeLessThan(vp.height)
+      expect(box.x, 'plan left').toBeGreaterThanOrEqual(-1)
+      expect(box.x + box.width, 'plan right').toBeLessThanOrEqual(vp.width + 1)
+
+      await expect(page.getByTestId('mark-visit-cta')).toBeVisible()
     })
   }
 })

@@ -3,12 +3,19 @@ import { randomUuid } from '../utils/uuid'
 
 export type ConsentMap = Record<string, boolean>
 
+export type VisitorIdentityStatus = 'GUEST' | 'TEMPORARY' | 'LINKED'
+
+export type VisitorFamiliarity = 'FIRST_TIME' | 'RETURNING' | 'UNKNOWN'
+
 export type VisitorProfile = {
   activated: boolean
   id: string | null
   createdAt: string | null
   email: string | null
   consents: ConsentMap
+  status: VisitorIdentityStatus
+  familiarity: VisitorFamiliarity | null
+  profileLinkedAt: string | null
 }
 
 export type CulturalEvent = {
@@ -77,9 +84,25 @@ async function parseJson<T>(response: Response): Promise<T> {
   return (await response.json()) as T
 }
 
+function normalizeVisitor(raw: VisitorProfile): VisitorProfile {
+  const activated = Boolean(raw.activated)
+  const status: VisitorIdentityStatus =
+    raw.status ?? (activated ? 'TEMPORARY' : 'GUEST')
+  return {
+    activated,
+    id: raw.id ?? null,
+    createdAt: raw.createdAt ?? null,
+    email: raw.email ?? null,
+    consents: raw.consents ?? {},
+    status,
+    familiarity: raw.familiarity ?? null,
+    profileLinkedAt: raw.profileLinkedAt ?? null,
+  }
+}
+
 export async function getVisitor(): Promise<VisitorProfile> {
   const response = await fetch('/api/visitor', { credentials: 'include' })
-  return parseJson(response)
+  return normalizeVisitor(await parseJson(response))
 }
 
 export async function activateVisitor(email?: string): Promise<VisitorProfile> {
@@ -89,7 +112,7 @@ export async function activateVisitor(email?: string): Promise<VisitorProfile> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(email ? { email } : {}),
   })
-  return parseJson(response)
+  return normalizeVisitor(await parseJson(response))
 }
 
 export async function updateVisitorContact(body: {
@@ -103,6 +126,40 @@ export async function updateVisitorContact(body: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
+  return normalizeVisitor(await parseJson(response))
+}
+
+export async function linkVisitorProfile(body: {
+  email: string
+  familiarity: VisitorFamiliarity
+  personalDataConsent: boolean
+}): Promise<VisitorProfile> {
+  const response = await fetch('/api/visitor/link-profile', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  return normalizeVisitor(await parseJson(response))
+}
+
+export type VisitorHistory = {
+  visits: Array<{
+    visitDate: string
+    startedAt: string
+    purpose: string | null
+    evidence: string
+    demoSimulated: boolean
+  }>
+  attendedEvents: Array<{
+    eventId: string
+    title: string
+    attendedAt: string
+  }>
+}
+
+export async function getVisitorHistory(): Promise<VisitorHistory> {
+  const response = await fetch('/api/visitor/history', { credentials: 'include' })
   return parseJson(response)
 }
 
@@ -137,7 +194,7 @@ export async function updateConsent(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ type, granted }),
   })
-  return parseJson(response)
+  return normalizeVisitor(await parseJson(response))
 }
 
 export async function listEvents(): Promise<CulturalEvent[]> {
@@ -358,4 +415,9 @@ export function newEventId(): string {
 
 export function canRecordPersonal(visitor: VisitorProfile | null): boolean {
   return Boolean(visitor?.activated && visitor.consents.PERSONALIZATION)
+}
+
+export function visitorStatus(visitor: VisitorProfile | null): VisitorIdentityStatus {
+  if (!visitor?.activated) return 'GUEST'
+  return visitor.status ?? 'TEMPORARY'
 }

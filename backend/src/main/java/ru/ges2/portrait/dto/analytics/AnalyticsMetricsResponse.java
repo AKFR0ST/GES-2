@@ -20,7 +20,11 @@ public record AnalyticsMetricsResponse(
     List<PopularEventMetric> popularEvents,
     DataQuality quality,
     List<InsightTemplate> insights,
-    List<SegmentMetric> segments) {
+    List<SegmentMetric> segments,
+    /** Stage 13.2 P1 — familiarity among LINKED profiles (not whole audience). */
+    FamiliarityMetrics familiarity,
+    /** Stage 13.2 P1 — TEMPORARY→LINKED funnel with honest cohort notes. */
+    LinkFunnelMetrics linkFunnel) {
 
   public record CounterMetrics(
       Long rawEntrances,
@@ -160,4 +164,22 @@ public record AnalyticsMetricsResponse(
       String marketingAction,
       List<String> recommendedEvents,
       String overlapNote) {}
+
+  /** Distribution of self-reported familiarity among LINKED profiles only. */
+  public record FamiliarityMetrics(
+      Map<String, Long> amongLinked,
+      long linkedProfiles,
+      String note) {}
+
+  /**
+   * Cookie-profile funnel. Demo-simulated visits are excluded from operational KPIs elsewhere;
+   * this funnel counts digital profiles, not physical people.
+   */
+  public record LinkFunnelMetrics(
+      long temporaryProfiles,
+      long linkedProfiles,
+      long activatedInPeriod,
+      long linkedInPeriod,
+      Double linkRateAmongActivatedInPeriod,
+      String note) {}
 }

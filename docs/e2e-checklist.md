@@ -1,4 +1,4 @@
-# End-to-end scenario checklist (Stage 12)
+# End-to-end scenario checklist (Stage 13.2)
 
 Mark each row during defense prep. Fix real gaps in code; do not hide failing tests.
 
@@ -6,40 +6,29 @@ Mark each row during defense prep. Fix real gaps in code; do not hide failing te
 
 | # | Step | Expected | Status |
 |---|------|----------|--------|
-| 1 | Guest opens `/app` | No personal SVG; no routes / «Для вас» / canvas links; 4-tab nav; catalog OK | Stage 12 Playwright `visitor` |
-| 2 | «Включить персонализацию» | Cookie profile; PERSONALIZATION; CTA leaves home | Playwright + API |
-| 3 | Portrait tab | Empty white canvas for new profile | Playwright `portrait` |
-| 4 | Purpose / heart favorite | SVG changes; no success flash | Unit + Playwright |
-| 5 | Recommendations API | Still `GET /api/visitor/recommendations`; **not** on home | Playwright `recommendations` |
-| 5b | `/canvas/live` projector | Art + QR; no visitor nav link required | Stage 11.4 + Stage 12 defense |
-| 6 | «Отметить посещение» (demo on) | No GPS; `DEMO_SIMULATED`; «Посещение отмечено» | Playwright `demo-checkin` |
-| 6b | Demo flag off | Real geo / voluntary alternate | Playwright `geolocation` (skips if demo on) |
-| 7 | Same-day re-check-in | No extra visit | API + demo-checkin |
-| 8 | Dashboard | Demo KPIs labeled separately | Prior |
-| 9 | Import sensors/tickets | Unchanged | Prior |
-| 10 | Marketer recommendations | Basic auth hub unchanged | Prior |
-| 11 | Contact | No new form; existing-contact settings + CRM CSV | Playwright `crm` |
-| 12 | Save / share portrait | Disabled/hidden when empty; onSuccess only if share/download works | FE |
+| 1 | Guest opens `/app` | Floor plan; 3-tab nav; no personal SVG hero; catalog OK | Playwright `visitor` / `floor-plan` |
+| 2 | Collective CTA | «Создать личный портрет» → `/app/profile` | Playwright `visitor-profile` |
+| 3 | Enable personalization | TEMPORARY; cookie; empty canvas | Playwright |
+| 4 | Favorite while TEMPORARY | Soft link prompt; action saved | Playwright `visitor-profile` |
+| 5 | Link profile modal | Familiarity + email + ПДн; status LINKED; same UUID | API + Playwright |
+| 6 | Linked sections | Favorites / visits / attended / stats | Playwright + `GET /api/visitor/history` |
+| 7 | `/app/portrait` & `/app/favorites` | Redirect into profile | Playwright |
+| 8 | Demo check-in | No GPS; map still works | `demo-checkin` |
+| 9 | `/canvas/live` | Intact; not in visitor nav | Prior |
+| 10 | Dashboard funnel | `familiarity` + `linkFunnel` present | API / UI |
+| 11 | Save / share PNG | When canvas non-empty | Prior poster |
+| 12 | Clear contact | Unlink → TEMPORARY; UUID kept | API |
 
 ## Edge / failure
 
 | # | Case | Expected | Status |
 |---|------|----------|--------|
-| A | Reload `/app` | Cookie session restored | Playwright |
-| B | Geo deny | Voluntary path; catalog still works | Playwright geo C |
-| B2 | Demo flag off | Capability false; no demo endpoint | Prior API |
-| C | Personalization revoke | Settings on Portrait; client cache cleared | Playwright portrait |
-| D | Network blip | Canvas keeps last frame | Prior |
-| E | Two browsers | Separate cookies; shared canvas | Manual |
-| F | Duplicate favorite | Semantic dedupe | Prior |
-| G | Unauthorized analytics | 401 | Prior |
-
-## Layout smoke
-
-| Width | Visitor `/app` | Canvas | Dashboard |
-|-------|----------------|--------|-----------|
-| 360 / 390 / 430 | Visit CTA in first viewport | fullscreen ok | scroll KPIs |
-| Desktop | capped column | projection | wide hub |
+| A | Guest link-profile | 401 | API test |
+| B | personalDataConsent false | 400 | API test |
+| C | Legacy contact email | Still TEMPORARY | API test |
+| D | Reload | Cookie session restored | Playwright |
+| E | Personalization revoke | Trail cleared; settings on profile | Playwright |
+| F | Two browsers | Separate cookies | Manual |
 
 ## Verification commands
 
@@ -50,9 +39,9 @@ E2E_BASE_URL=http://127.0.0.1:5173 E2E_ADMIN_PASSWORD=test-admin-password \
   npx playwright test --project=desktop-chromium --project=mobile-390
 ```
 
-## Future work (not in current visitor UI)
+## Future work (P2 — docs only)
 
-- Building routes after real floor plan  
-- Full cabinet + cross-device sync  
-- Personal recommendations in UI  
-- Expanded CRM contact capture  
+- Email verify / magic link / full auth  
+- Cross-device restore  
+- Real ticket purchase system  
+- Indoor navigation / recommendations UI  

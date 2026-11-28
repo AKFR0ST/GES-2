@@ -575,6 +575,49 @@ export function DashboardPage() {
             </Expandable>
           </DashBlock>
 
+          {analytics.familiarity || analytics.linkFunnel ? (
+            <DashBlock
+              id="block-profile-link"
+              title="Профили: знакомство и воронка LINKED"
+              lead="P1 Stage 13.2 — cookie-профили, не физическая аудитория. Demo-presence KPIs отдельно."
+            >
+              {analytics.familiarity ? (
+                <>
+                  <h3 className="dash-subhead">Знакомство (LINKED)</h3>
+                  <p className="small">
+                    Профилей: {analytics.familiarity.linkedProfiles}
+                  </p>
+                  <ul className="simple-list" data-testid="familiarity-distribution">
+                    {Object.entries(analytics.familiarity.amongLinked).map(([key, value]) => (
+                      <li key={key}>
+                        {key}: {value}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="muted small">{analytics.familiarity.note}</p>
+                </>
+              ) : null}
+              {analytics.linkFunnel ? (
+                <>
+                  <h3 className="dash-subhead">Воронка TEMPORARY → LINKED</h3>
+                  <ul className="simple-list" data-testid="link-funnel">
+                    <li>TEMPORARY сейчас: {analytics.linkFunnel.temporaryProfiles}</li>
+                    <li>LINKED сейчас: {analytics.linkFunnel.linkedProfiles}</li>
+                    <li>Активировано в периоде: {analytics.linkFunnel.activatedInPeriod}</li>
+                    <li>Связано в периоде: {analytics.linkFunnel.linkedInPeriod}</li>
+                    <li>
+                      Доля link в периоде:{' '}
+                      {analytics.linkFunnel.linkRateAmongActivatedInPeriod == null
+                        ? 'н/д'
+                        : `${(analytics.linkFunnel.linkRateAmongActivatedInPeriod * 100).toFixed(1)}%`}
+                    </li>
+                  </ul>
+                  <p className="muted small">{analytics.linkFunnel.note}</p>
+                </>
+              ) : null}
+            </DashBlock>
+          ) : null}
+
           <DashBlock
             id="block-quality"
             title="4. Источники, качество данных, CRM"

@@ -1,10 +1,9 @@
 import { NavLink } from 'react-router-dom'
 
 const links = [
-  { to: '/app', label: 'Главная', end: true },
+  { to: '/app', label: 'Карта', end: true },
   { to: '/app/events', label: 'Афиша', end: false },
-  { to: '/app/portrait', label: 'Портрет', end: false },
-  { to: '/app/favorites', label: 'Избранное', end: false },
+  { to: '/app/profile', label: 'Профиль', end: false },
 ]
 
 export function AppNav() {

@@ -17,7 +17,8 @@ import ru.ges2.portrait.repository.ConsentRepository;
 /**
  * Consent updates. On PERSONALIZATION revoke: delete the visitor's activity trail and stop further
  * personal recording/use until personalization is granted again. The visitor row and cookie remain
- * so the guest can re-opt-in without a new profile. GEOLOCATION and MARKETING are independent.
+ * so the guest can re-opt-in without a new profile. GEOLOCATION, MARKETING, and PERSONAL_DATA are
+ * independent. Revoking PERSONAL_DATA clears linked contact fields but keeps the UUID/seed.
  */
 @Service
 public class ConsentService {
@@ -60,6 +61,15 @@ public class ConsentService {
         && !consent.isGranted()) {
       // Documented cleanup: wipe personal trail; stats become empty until new actions after re-grant.
       activityRepository.deleteByVisitorId(visitor.getId());
+    }
+
+    if (request.type() == ConsentType.PERSONAL_DATA
+        && wasGranted
+        && !consent.isGranted()) {
+      // Unlink contact while preserving UUID / portrait seed / activity history.
+      visitor.setEmail(null);
+      visitor.setFamiliarity(null);
+      visitor.setProfileLinkedAt(null);
     }
 
     return visitorService.getCurrent(Optional.of(visitor.getId()));

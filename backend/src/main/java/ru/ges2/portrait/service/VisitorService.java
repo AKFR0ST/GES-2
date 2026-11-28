@@ -11,7 +11,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.ges2.portrait.domain.ConsentType;
+import ru.ges2.portrait.domain.VisitorFamiliarity;
+import ru.ges2.portrait.domain.VisitorIdentityStatus;
 import ru.ges2.portrait.dto.ActivateVisitorRequest;
+import ru.ges2.portrait.dto.LinkProfileRequest;
 import ru.ges2.portrait.dto.UpdateContactRequest;
 import ru.ges2.portrait.dto.VisitorResponse;
 import ru.ges2.portrait.entity.Consent;
@@ -91,7 +94,8 @@ public class VisitorService {
 
   /**
    * Atomic voluntary email + MARKETING consent update. Does not create a new profile or change the
-   * portrait seed. Email is stored unverified; no mail is sent.
+   * portrait seed. Email is stored unverified; no mail is sent. Does <strong>not</strong> mark the
+   * profile LINKED — use {@link #linkProfile}.
    */
   @Transactional
   public VisitorResponse updateContact(Optional<UUID> cookieVisitorId, UpdateContactRequest request) {
@@ -101,8 +105,11 @@ public class VisitorService {
 
     if (clear) {
       visitor.setEmail(null);
+      visitor.setFamiliarity(null);
+      visitor.setProfileLinkedAt(null);
       visitorRepository.save(visitor);
       upsertConsent(visitor.getId(), ConsentType.MARKETING, false, now);
+      upsertConsent(visitor.getId(), ConsentType.PERSONAL_DATA, false, now);
       return toResponse(visitor);
     }
 
@@ -127,6 +134,52 @@ public class VisitorService {
     return toResponse(visitor);
   }
 
+  /**
+   * TEMPORARY → LINKED (or idempotent re-save). Keeps the same UUID/seed/history. Requires an
+   * already activated profile with personalization. Never merges by email or grants MARKETING.
+   */
+  @Transactional
+  public VisitorResponse linkProfile(Optional<UUID> cookieVisitorId, LinkProfileRequest request) {
+    Visitor visitor = requireVisitor(cookieVisitorId);
+    if (!hasGranted(visitor.getId(), ConsentType.PERSONALIZATION)) {
+      throw new ApiException(
+          HttpStatus.FORBIDDEN,
+          "personalization_required",
+          "Enable personalization before linking a profile");
+    }
+    if (request == null) {
+      throw new ApiException(
+          HttpStatus.BAD_REQUEST, "validation_error", "Link profile payload is required");
+    }
+    if (!Boolean.TRUE.equals(request.personalDataConsent())) {
+      throw new ApiException(
+          HttpStatus.BAD_REQUEST,
+          "validation_error",
+          "personalDataConsent must be true to link a profile");
+    }
+
+    String email = request.email() == null ? null : request.email().trim();
+    if (email == null || email.isBlank()) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "validation_error", "email is required");
+    }
+    VisitorFamiliarity familiarity = request.familiarity();
+    if (familiarity == null) {
+      throw new ApiException(
+          HttpStatus.BAD_REQUEST, "validation_error", "familiarity is required");
+    }
+
+    Instant now = clock.instant();
+    visitor.setEmail(email);
+    visitor.setFamiliarity(familiarity);
+    if (visitor.getProfileLinkedAt() == null) {
+      visitor.setProfileLinkedAt(now);
+    }
+    visitorRepository.save(visitor);
+    upsertConsent(visitor.getId(), ConsentType.PERSONAL_DATA, true, now);
+    // MARKETING stays independent — never auto-granted here.
+    return toResponse(visitor);
+  }
+
   private void upsertConsent(UUID visitorId, ConsentType type, boolean granted, Instant now) {
     Consent consent =
         consentRepository
@@ -135,6 +188,14 @@ public class VisitorService {
     consent.setGranted(granted);
     consent.setUpdatedAt(now);
     consentRepository.save(consent);
+  }
+
+  VisitorIdentityStatus resolveStatus(Visitor visitor, Map<ConsentType, Boolean> consents) {
+    if (visitor.getProfileLinkedAt() != null
+        && Boolean.TRUE.equals(consents.get(ConsentType.PERSONAL_DATA))) {
+      return VisitorIdentityStatus.LINKED;
+    }
+    return VisitorIdentityStatus.TEMPORARY;
   }
 
   private VisitorResponse toResponse(Visitor visitor) {
@@ -147,7 +208,15 @@ public class VisitorService {
       defaults.put(consent.getType(), consent.isGranted());
     }
     defaults.forEach((type, granted) -> consents.put(type.name(), granted));
+    VisitorIdentityStatus status = resolveStatus(visitor, defaults);
     return new VisitorResponse(
-        true, visitor.getId(), visitor.getCreatedAt(), visitor.getEmail(), consents);
+        true,
+        visitor.getId(),
+        visitor.getCreatedAt(),
+        visitor.getEmail(),
+        consents,
+        status,
+        visitor.getFamiliarity(),
+        visitor.getProfileLinkedAt());
   }
 }

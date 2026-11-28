@@ -20,14 +20,17 @@ Hackathon **prototype** for defense (Stage 11.1 demo check-in). Visitor actions 
 
 | Path | Role |
 |------|------|
-| `/app` | Mobile visitor — check-in, official floor plan, collective portrait CTA, catalog, portrait, favorites |
+| `/app` | Mobile visitor — map (floor plan), visit check-in, collective portrait CTA, catalog |
+| `/app/profile` | Visitor profile — personal portrait, optional link-profile, linked history |
 | `/canvas` | Public collective artwork — view/manage (date, meta, poster) |
 | `/canvas/live` | Exhibition installation: nearly fullscreen art + QR to `/app` |
-| `/dashboard` | **Protected** Stage 11.5 marketer hub — four blocks (attendance, insights, audience, sources/CRM); Basic auth before any data |
+| `/dashboard` | **Protected** Stage 11.5 marketer hub — attendance, insights, audience, sources/CRM, Stage 13.2 link funnel; Basic auth before any data |
 
-Also: `/app/events`, `/app/events/:id`, `/app/artworks/:id`, `/app/portrait`, `/app/favorites`.
+Also: `/app/events`, `/app/events/:id`, `/app/artworks/:id`. Compat redirects: `/app/portrait`, `/app/favorites` → profile.
 
 **Floor plan (Stage 13.1):** `/app` embeds the official GES-2 plan at [ges-2.org/floor-plan](https://ges-2.org/floor-plan) (iframe when framing is allowed) with deep-link fallback. Official SVGs are not copied into this repo. GPS is not mapped to rooms. See `docs/stage-13-1-floor-plan.md`.
+
+**Visitor profile (Stage 13.2):** identity `GUEST | TEMPORARY | LINKED`; `POST /api/visitor/link-profile`; soft save prompts on favorite/register/ticket. No full auth. See `docs/stage-13-2-visitor-profile.md`.
 
 ## Quick start (from scratch)
 

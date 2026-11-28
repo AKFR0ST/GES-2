@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getCanvasAggregate, type CanvasAggregate } from '../api/client'
+import { getCanvasAggregate, visitorStatus, type CanvasAggregate } from '../api/client'
 import { CollectiveCanvas } from '../canvas/CollectiveCanvas'
 import type { CanvasInput } from '../canvas/canvasGenerator'
+import { useVisitor } from '../visitor/VisitorContext'
 import '../canvas/canvas.css'
 import './floorPlan.css'
 
@@ -26,9 +27,16 @@ function toInput(data: CanvasAggregate): CanvasInput {
  * without touching the /canvas/live installation shell.
  */
 export function HomeCollectivePortrait() {
+  const { visitor, portraitInput } = useVisitor()
+  const identity = visitorStatus(visitor)
+  const hasPortrait =
+    identity !== 'GUEST' &&
+    (portraitInput.visits > 0 ||
+      Object.values(portraitInput.countsByAction).some((n) => n > 0))
+  const ctaLabel = hasPortrait ? 'Мой портрет' : 'Создать личный портрет'
   const titleId = useId()
   const [frame, setFrame] = useState<CanvasAggregate | null>(null)
-  const [status, setStatus] = useState<'loading' | 'live' | 'error'>('loading')
+  const [pollStatus, setPollStatus] = useState<'loading' | 'live' | 'error'>('loading')
   const [statusText, setStatusText] = useState('Загрузка коллективного портрета…')
   const revisionRef = useRef<string | null>(null)
   const inFlightRef = useRef(false)
@@ -39,16 +47,16 @@ export function HomeCollectivePortrait() {
     try {
       const data = await getCanvasAggregate()
       if (revisionRef.current === data.revision) {
-        setStatus('live')
+        setPollStatus('live')
         setStatusText('Актуально')
         return
       }
       revisionRef.current = data.revision
       setFrame(data)
-      setStatus('live')
+      setPollStatus('live')
       setStatusText('Обновлено')
     } catch (err) {
-      setStatus('error')
+      setPollStatus('error')
       setStatusText(
         err instanceof Error
           ? `Сбой связи — показан предыдущий кадр. ${err.message}`
@@ -83,22 +91,22 @@ export function HomeCollectivePortrait() {
       </p>
 
       <p className="muted home-canvas-status" role="status" data-testid="home-canvas-status">
-        {status === 'loading' && !frame ? statusText : statusText}
+        {pollStatus === 'loading' && !frame ? statusText : statusText}
       </p>
 
       {frame ? (
         <div className="home-canvas-frame" data-testid="home-canvas-frame">
           <CollectiveCanvas input={toInput(frame)} label="Коллективный портрет дня" />
         </div>
-      ) : status === 'error' ? (
+      ) : pollStatus === 'error' ? (
         <p className="muted">Не удалось загрузить коллективный портрет.</p>
       ) : (
         <p className="muted">Загрузка…</p>
       )}
 
       <div className="actions">
-        <Link className="btn" to="/app/portrait" data-testid="create-personal-portrait">
-          Создать личный портрет
+        <Link className="btn" to="/app/profile" data-testid="create-personal-portrait">
+          {ctaLabel}
         </Link>
       </div>
     </section>
