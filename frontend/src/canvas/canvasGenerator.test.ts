@@ -9,6 +9,7 @@ const base: CanvasInput = {
   countsByCategory: {},
   countsByAction: {},
   estimatedTotalVisits: null,
+  observedDigitalVisits: 0,
 }
 
 describe('generateCanvas', () => {
@@ -30,6 +31,7 @@ describe('generateCanvas', () => {
     expect(a).toEqual(b)
     expect(a.elements.length).toBeGreaterThan(0)
     expect(new Set(a.elements.map((el) => el.id)).size).toBe(a.elements.length)
+    expect(a.structureSignature).toBeTruthy()
   })
 
   it('keeps earlier element positions when counts grow', () => {
@@ -97,6 +99,44 @@ describe('generateCanvas', () => {
     expect(scene.elements.some((el) => el.id.startsWith('c-sensor-'))).toBe(true)
   })
 
+  it('digital visits alone produce a non-empty canvas without sensor mixing', () => {
+    const scene = generateCanvas({
+      ...base,
+      interactions: 0,
+      observedDigitalVisits: 3,
+      estimatedTotalVisits: null,
+    })
+    expect(scene.elements.length).toBeGreaterThan(2)
+    expect(scene.elements.some((el) => el.id.startsWith('c-digital-'))).toBe(true)
+    expect(scene.elements.every((el) => !el.id.startsWith('c-sensor-'))).toBe(true)
+  })
+
+  it('digital visits change opacity separately from sensor entrances', () => {
+    const none = generateCanvas({
+      ...base,
+      interactions: 4,
+      countsByCategory: { EXHIBITION: 3 },
+      observedDigitalVisits: 0,
+      estimatedTotalVisits: null,
+    })
+    const digital = generateCanvas({
+      ...base,
+      interactions: 4,
+      countsByCategory: { EXHIBITION: 3 },
+      observedDigitalVisits: 6,
+      estimatedTotalVisits: null,
+    })
+    const sensor = generateCanvas({
+      ...base,
+      interactions: 4,
+      countsByCategory: { EXHIBITION: 3 },
+      observedDigitalVisits: 0,
+      estimatedTotalVisits: 6,
+    })
+    expect(digital.opacity).toBeGreaterThan(none.opacity)
+    expect(digital.opacity).not.toBe(sensor.opacity)
+  })
+
   it('at saturation mutates on revision without reshuffling ids every poll', () => {
     const heavy = {
       ...base,
@@ -118,5 +158,32 @@ describe('generateCanvas', () => {
     expect(a).toEqual(b)
     expect(a.elements.map((el) => el.id)).toEqual(c.elements.map((el) => el.id))
     expect(a.elements).not.toEqual(c.elements)
+    expect(a.structureSignature).not.toBe(c.structureSignature)
+  })
+
+  it('single-category activity at category cap mutates on new revision', () => {
+    const baseCat = {
+      ...base,
+      interactions: 40,
+      observedProfiles: 10,
+      countsByCategory: { EXHIBITION: 80 },
+      countsByAction: { EVENT_VIEWED: 40 },
+    }
+    const a = generateCanvas({ ...baseCat, revision: 'cat-a' })
+    const b = generateCanvas({ ...baseCat, revision: 'cat-b' })
+    expect(a.elements.some((el) => el.id.startsWith('c-exhibition-'))).toBe(true)
+    expect(a.structureSignature).not.toBe(b.structureSignature)
+  })
+
+  it('unchanged revision yields identical scene', () => {
+    const input = {
+      ...base,
+      interactions: 20,
+      countsByCategory: { GAME: 8 },
+      countsByAction: { EVENT_VIEWED: 20 },
+      observedDigitalVisits: 2,
+      revision: 'same',
+    }
+    expect(generateCanvas(input)).toEqual(generateCanvas(input))
   })
 })

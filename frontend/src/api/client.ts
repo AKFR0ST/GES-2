@@ -47,11 +47,18 @@ export type CanvasAggregate = {
   date: string
   seed: number
   revision: string
+  /** Unique digital profiles with voluntary activity that day (after small-group rules). */
   observedProfiles: number
   interactions: number
   countsByCategory: Record<string, number>
   countsByAction: Record<string, number>
+  /** Sensor counter entrances — never summed with digital visits. */
   estimatedTotalVisits: number | null
+  /**
+   * Observed digital visits (1 profile × Moscow day). Includes DEMO_SIMULATED only when
+   * dataMode is ARTIFICIAL. Suppressed to 0 when below the active small-group threshold.
+   */
+  observedDigitalVisits: number
   dataMode: 'OBSERVED' | 'ARTIFICIAL' | string
   suppressionThreshold: number
 }

@@ -18,6 +18,7 @@ function toInput(data: CanvasAggregate): CanvasInput {
     countsByCategory: data.countsByCategory ?? {},
     countsByAction: data.countsByAction ?? {},
     estimatedTotalVisits: data.estimatedTotalVisits,
+    observedDigitalVisits: data.observedDigitalVisits ?? 0,
     revision: data.revision,
   }
 }
@@ -117,13 +118,30 @@ export function CanvasPage() {
             <ul className="canvas-meta">
               <li>Дата (Москва): {formatPosterDateRu(frame.date)}</li>
               <li>Наблюдаемые действия: {frame.interactions}</li>
-              <li>Наблюдаемые профили: {frame.observedProfiles}</li>
+              <li>
+                Наблюдаемые профили: {frame.observedProfiles}{' '}
+                <span className="canvas-metric-note">
+                  (уникальные цифровые профили с добровольной активностью за день)
+                </span>
+              </li>
+              <li>
+                Цифровые визиты: {frame.observedDigitalVisits ?? 0}{' '}
+                <span className="canvas-metric-note">
+                  (1 профиль × день МСК; DEMO_SIMULATED только в демо-режиме; не сумма со
+                  счётчиком)
+                </span>
+              </li>
               {frame.estimatedTotalVisits != null ? (
                 <li>
                   Входы по счётчику (отдельно): {frame.estimatedTotalVisits} — не сумма с
                   цифровыми визитами и билетами
                 </li>
               ) : null}
+              <li>
+                <Link to="/canvas/live" className="text-link">
+                  Режим инсталляции →
+                </Link>
+              </li>
               {artificial ? (
                 <li>
                   <span className="canvas-badge">Демо · искусственные данные</span>

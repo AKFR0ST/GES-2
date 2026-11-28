@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import ru.ges2.portrait.config.Ges2Properties;
 import ru.ges2.portrait.domain.ActivityType;
 import ru.ges2.portrait.domain.EventCategory;
+import ru.ges2.portrait.domain.VisitEvidence;
 import ru.ges2.portrait.dto.CanvasAggregateResponse;
 import ru.ges2.portrait.entity.Activity;
 import ru.ges2.portrait.entity.CulturalEvent;
@@ -28,6 +29,7 @@ import ru.ges2.portrait.exception.ApiException;
 import ru.ges2.portrait.repository.ActivityRepository;
 import ru.ges2.portrait.repository.CulturalEventRepository;
 import ru.ges2.portrait.repository.SensorReadingRepository;
+import ru.ges2.portrait.repository.VisitRepository;
 
 @Service
 public class CanvasAggregateService {
@@ -37,6 +39,7 @@ public class CanvasAggregateService {
   private final ActivityRepository activityRepository;
   private final CulturalEventRepository eventRepository;
   private final SensorReadingRepository sensorReadingRepository;
+  private final VisitRepository visitRepository;
   private final Ges2Properties properties;
   private final Clock clock;
 
@@ -44,11 +47,13 @@ public class CanvasAggregateService {
       ActivityRepository activityRepository,
       CulturalEventRepository eventRepository,
       SensorReadingRepository sensorReadingRepository,
+      VisitRepository visitRepository,
       Ges2Properties properties,
       Clock clock) {
     this.activityRepository = activityRepository;
     this.eventRepository = eventRepository;
     this.sensorReadingRepository = sensorReadingRepository;
+    this.visitRepository = visitRepository;
     this.properties = properties;
     this.clock = clock;
   }
@@ -123,6 +128,16 @@ public class CanvasAggregateService {
 
     boolean artificial = properties.getCanvas().isArtificialData();
     String dataMode = artificial ? "ARTIFICIAL" : "OBSERVED";
+
+    // Digital visits (one profile × Moscow day). DEMO_SIMULATED only in ARTIFICIAL mode.
+    // Never summed with sensor entrances. Small-group counts publish as 0.
+    long rawDigitalVisits =
+        artificial
+            ? visitRepository.countByVisitDate(date)
+            : visitRepository.countByVisitDateAndEvidenceNot(date, VisitEvidence.DEMO_SIMULATED);
+    int observedDigitalVisits =
+        rawDigitalVisits > 0 && rawDigitalVisits < threshold ? 0 : (int) rawDigitalVisits;
+
     long seed = daySeed(date);
     String revision =
         revisionHash(
@@ -133,7 +148,8 @@ public class CanvasAggregateService {
             countsByAction,
             dataMode,
             threshold,
-            estimatedTotalVisits);
+            estimatedTotalVisits,
+            observedDigitalVisits);
 
     return new CanvasAggregateResponse(
         date.toString(),
@@ -144,6 +160,7 @@ public class CanvasAggregateService {
         countsByCategory,
         countsByAction,
         estimatedTotalVisits,
+        observedDigitalVisits,
         dataMode,
         threshold);
   }
@@ -179,11 +196,13 @@ public class CanvasAggregateService {
       Map<String, Integer> countsByAction,
       String dataMode,
       int threshold,
-      Integer estimatedTotalVisits) {
+      Integer estimatedTotalVisits,
+      int observedDigitalVisits) {
     StringBuilder sb = new StringBuilder();
     sb.append(date).append('|').append(observedProfiles).append('|').append(interactions);
     sb.append('|').append(dataMode).append('|').append(threshold);
     sb.append('|').append(estimatedTotalVisits == null ? "null" : estimatedTotalVisits);
+    sb.append('|').append(observedDigitalVisits);
     appendSorted(sb, countsByCategory);
     appendSorted(sb, countsByAction);
     try {
