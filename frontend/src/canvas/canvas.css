@@ -188,3 +188,250 @@
 .canvas-page:-webkit-full-screen .canvas-stage {
   height: calc(100% - 5rem);
 }
+
+.canvas-metric-note {
+  color: #555;
+  font-size: 0.8em;
+}
+
+.canvas-el-pulse {
+  animation: canvas-pulse 0.85s ease-out;
+}
+
+@keyframes canvas-pulse {
+  0% {
+    opacity: 0.15;
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.canvas-scene-update {
+  animation: canvas-scene-breathe 0.7s ease-out;
+}
+
+@keyframes canvas-scene-breathe {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvas-el-pulse,
+  .canvas-scene-update {
+    animation: none;
+  }
+}
+
+/* —— Live installation (/canvas/live) —— */
+
+.shell.canvas-live-mode .site-main {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: #fff;
+}
+
+.canvas-live {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: 1fr minmax(11rem, 15rem);
+  grid-template-rows: 1fr;
+  background: #fff;
+  color: #000;
+  overflow: hidden;
+}
+
+.canvas-live-art {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem 0.5rem 1.25rem 1.25rem;
+  background: #fff;
+}
+
+.collective-canvas-live {
+  width: 100%;
+  height: 100%;
+}
+
+.collective-canvas-live .collective-canvas-svg {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: contain;
+}
+
+.canvas-live-hud {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.25rem 1.1rem 1.35rem;
+  border-left: 1px solid #000;
+  background: #fff;
+  z-index: 2;
+}
+
+.canvas-live-title {
+  margin: 0 0 0.35rem;
+  font-size: clamp(1.15rem, 1.6vw, 1.65rem);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+}
+
+.canvas-live-date {
+  margin: 0 0 0.85rem;
+  font-size: clamp(0.95rem, 1.2vw, 1.15rem);
+}
+
+.canvas-live-participants {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.canvas-live-participants-count {
+  font-size: clamp(2rem, 3.5vw, 3.25rem);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.canvas-live-participants-label {
+  font-size: 0.95rem;
+  letter-spacing: 0.04em;
+  text-transform: lowercase;
+}
+
+.canvas-live-metric-hint {
+  margin: 0.45rem 0 0;
+  font-size: 0.72rem;
+  color: #444;
+  max-width: 14rem;
+  line-height: 1.35;
+}
+
+.canvas-live-demo-badge {
+  margin: 0.75rem 0 0;
+  display: inline-block;
+  border: 1px solid #000;
+  padding: 0.25rem 0.55rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.canvas-live-qr {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.canvas-live-qr-img {
+  display: block;
+  width: min(100%, 168px);
+  height: auto;
+  image-rendering: pixelated;
+  border: 1px solid #000;
+  background: #fff;
+}
+
+.canvas-live-qr-placeholder {
+  border: 1px dashed #999;
+  background: #f5f5f5;
+}
+
+.canvas-live-qr-caption {
+  margin: 0;
+  font-size: 0.85rem;
+  text-align: center;
+  font-weight: 600;
+}
+
+.canvas-live-qr-error {
+  margin: 0;
+  font-size: 0.75rem;
+  color: #444;
+}
+
+.canvas-live-paused {
+  position: absolute;
+  left: 1rem;
+  bottom: 0.85rem;
+  margin: 0;
+  padding: 0.3rem 0.55rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.03em;
+  background: #fff;
+  border: 1px solid #000;
+  opacity: 0.85;
+  z-index: 3;
+}
+
+.canvas-live-waiting {
+  margin: 0;
+  padding: 2rem;
+  text-align: center;
+  background: #fff;
+  color: #000;
+}
+
+.canvas-live-waiting-detail {
+  margin: 0.5rem 0 0;
+  font-size: 0.85rem;
+  color: #555;
+}
+
+@media (max-width: 900px) {
+  .canvas-live {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr auto;
+  }
+
+  .canvas-live-hud {
+    flex-direction: row;
+    align-items: flex-end;
+    border-left: none;
+    border-top: 1px solid #000;
+    padding: 0.85rem 1rem;
+  }
+
+  .canvas-live-art {
+    padding: 0.75rem;
+  }
+
+  .canvas-live-qr-img {
+    width: 120px;
+  }
+}
+
+@media (min-width: 1920px) {
+  .canvas-live-hud {
+    min-width: 15rem;
+    padding: 1.75rem 1.5rem;
+  }
+
+  .canvas-live-qr-img {
+    width: 200px;
+  }
+}

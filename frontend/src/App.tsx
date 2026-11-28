@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { VisitorNav } from './components/VisitorNav'
+import { CanvasLivePage } from './pages/CanvasLivePage'
 import { CanvasPage } from './pages/CanvasPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { HomePage } from './pages/HomePage'
@@ -13,20 +14,23 @@ import { VisitorHomePage } from './pages/visitor/VisitorHomePage'
 
 export default function App() {
   const location = useLocation()
-  const canvasMode = location.pathname === '/canvas'
+  const canvasLive = location.pathname === '/canvas/live'
+  const canvasMode = location.pathname === '/canvas' || canvasLive
   const dashboardMode = location.pathname === '/dashboard'
   const visitorApp = location.pathname === '/app' || location.pathname.startsWith('/app/')
 
   return (
     <div
       className={
-        canvasMode
-          ? 'shell canvas-mode'
-          : dashboardMode
-            ? 'shell dashboard-shell'
-            : visitorApp
-              ? 'shell visitor-shell'
-              : 'shell'
+        canvasLive
+          ? 'shell canvas-mode canvas-live-mode'
+          : canvasMode
+            ? 'shell canvas-mode'
+            : dashboardMode
+              ? 'shell dashboard-shell'
+              : visitorApp
+                ? 'shell visitor-shell'
+                : 'shell'
       }
     >
       {canvasMode ? null : visitorApp ? (
@@ -53,6 +57,7 @@ export default function App() {
             <Route path="portrait" element={<PortraitPage />} />
             <Route path="favorites" element={<FavoritesPage />} />
           </Route>
+          <Route path="/canvas/live" element={<CanvasLivePage />} />
           <Route path="/canvas" element={<CanvasPage />} />
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />

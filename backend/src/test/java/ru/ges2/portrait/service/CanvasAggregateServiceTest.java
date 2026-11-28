@@ -24,9 +24,11 @@ import ru.ges2.portrait.domain.EventCategory;
 import ru.ges2.portrait.dto.CanvasAggregateResponse;
 import ru.ges2.portrait.entity.Activity;
 import ru.ges2.portrait.entity.CulturalEvent;
+import ru.ges2.portrait.domain.VisitEvidence;
 import ru.ges2.portrait.repository.ActivityRepository;
 import ru.ges2.portrait.repository.CulturalEventRepository;
 import ru.ges2.portrait.repository.SensorReadingRepository;
+import ru.ges2.portrait.repository.VisitRepository;
 
 @ExtendWith(MockitoExtension.class)
 class CanvasAggregateServiceTest {
@@ -34,6 +36,7 @@ class CanvasAggregateServiceTest {
   @Mock private ActivityRepository activityRepository;
   @Mock private CulturalEventRepository eventRepository;
   @Mock private SensorReadingRepository sensorReadingRepository;
+  @Mock private VisitRepository visitRepository;
 
   private Ges2Properties properties;
   private CanvasAggregateService service;
@@ -48,7 +51,12 @@ class CanvasAggregateServiceTest {
     properties.getCanvas().setDemoSmallGroupThreshold(1);
     service =
         new CanvasAggregateService(
-            activityRepository, eventRepository, sensorReadingRepository, properties, clock);
+            activityRepository,
+            eventRepository,
+            sensorReadingRepository,
+            visitRepository,
+            properties,
+            clock);
   }
 
   @Test
@@ -58,6 +66,7 @@ class CanvasAggregateServiceTest {
                 any(), any()))
         .thenReturn(List.of());
     when(sensorReadingRepository.sumEntrancesOverlappingDay(any(), any())).thenReturn(0L);
+    when(visitRepository.countByVisitDateAndEvidenceNot(any(), any())).thenReturn(0L);
 
     CanvasAggregateResponse response = service.aggregate(null);
 
@@ -65,6 +74,7 @@ class CanvasAggregateServiceTest {
     assertThat(response.observedProfiles()).isZero();
     assertThat(response.interactions()).isZero();
     assertThat(response.estimatedTotalVisits()).isNull();
+    assertThat(response.observedDigitalVisits()).isZero();
     assertThat(response.dataMode()).isEqualTo("OBSERVED");
     assertThat(response.suppressionThreshold()).isEqualTo(5);
     assertThat(response.revision()).isNotBlank();
@@ -92,6 +102,7 @@ class CanvasAggregateServiceTest {
                 any(), any()))
         .thenReturn(day);
     when(sensorReadingRepository.sumEntrancesOverlappingDay(any(), any())).thenReturn(0L);
+    when(visitRepository.countByVisitDateAndEvidenceNot(any(), any())).thenReturn(0L);
 
     CanvasAggregateResponse response = service.aggregate("2026-11-27");
 
@@ -117,6 +128,7 @@ class CanvasAggregateServiceTest {
                 activity(v1, ActivityType.PURPOSE_SELECTED, null, t),
                 activity(v1, ActivityType.ROUTE_SELECTED, null, t.plusSeconds(1))));
     when(sensorReadingRepository.sumEntrancesOverlappingDay(any(), any())).thenReturn(0L);
+    when(visitRepository.countByVisitDateAndEvidenceNot(any(), any())).thenReturn(0L);
 
     CanvasAggregateResponse response = service.aggregate("2026-11-27");
 
@@ -135,6 +147,7 @@ class CanvasAggregateServiceTest {
                 any(), any()))
         .thenReturn(List.of(activity(v1, ActivityType.PURPOSE_SELECTED, null, t)));
     when(sensorReadingRepository.sumEntrancesOverlappingDay(any(), any())).thenReturn(0L);
+    when(visitRepository.countByVisitDate(any())).thenReturn(0L);
 
     CanvasAggregateResponse response = service.aggregate("2026-11-27");
 
@@ -189,6 +202,7 @@ class CanvasAggregateServiceTest {
     when(eventRepository.findById("e1")).thenReturn(Optional.of(exhibition));
     when(eventRepository.findById("e2")).thenReturn(Optional.of(performance));
     when(sensorReadingRepository.sumEntrancesOverlappingDay(any(), any())).thenReturn(0L);
+    when(visitRepository.countByVisitDateAndEvidenceNot(any(), any())).thenReturn(0L);
 
     CanvasAggregateResponse response = service.aggregate("2026-11-27");
 
@@ -205,11 +219,62 @@ class CanvasAggregateServiceTest {
                 any(), any()))
         .thenReturn(List.of());
     when(sensorReadingRepository.sumEntrancesOverlappingDay(any(), any())).thenReturn(42L);
+    when(visitRepository.countByVisitDateAndEvidenceNot(any(), any())).thenReturn(0L);
 
     CanvasAggregateResponse response = service.aggregate("2026-11-27");
 
     assertThat(response.interactions()).isZero();
     assertThat(response.estimatedTotalVisits()).isEqualTo(42);
+    assertThat(response.observedDigitalVisits()).isZero();
+  }
+
+  @Test
+  void digitalVisitsArePublishedSeparatelyAndNotSummedWithCounters() {
+    when(activityRepository
+            .findByOccurredAtGreaterThanEqualAndOccurredAtLessThanOrderByOccurredAtAsc(
+                any(), any()))
+        .thenReturn(List.of());
+    when(sensorReadingRepository.sumEntrancesOverlappingDay(any(), any())).thenReturn(100L);
+    when(visitRepository.countByVisitDateAndEvidenceNot(
+            any(), org.mockito.ArgumentMatchers.eq(VisitEvidence.DEMO_SIMULATED)))
+        .thenReturn(7L);
+
+    CanvasAggregateResponse response = service.aggregate("2026-11-27");
+
+    assertThat(response.estimatedTotalVisits()).isEqualTo(100);
+    assertThat(response.observedDigitalVisits()).isEqualTo(7);
+    assertThat(response.interactions()).isZero();
+  }
+
+  @Test
+  void suppressesSmallDigitalVisitCountsInNormalMode() {
+    when(activityRepository
+            .findByOccurredAtGreaterThanEqualAndOccurredAtLessThanOrderByOccurredAtAsc(
+                any(), any()))
+        .thenReturn(List.of());
+    when(sensorReadingRepository.sumEntrancesOverlappingDay(any(), any())).thenReturn(0L);
+    when(visitRepository.countByVisitDateAndEvidenceNot(any(), any())).thenReturn(3L);
+
+    CanvasAggregateResponse response = service.aggregate("2026-11-27");
+
+    assertThat(response.observedDigitalVisits()).isZero();
+  }
+
+  @Test
+  void artificialModeIncludesDemoSimulatedDigitalVisits() {
+    properties.getCanvas().setArtificialData(true);
+    when(activityRepository
+            .findByOccurredAtGreaterThanEqualAndOccurredAtLessThanOrderByOccurredAtAsc(
+                any(), any()))
+        .thenReturn(List.of());
+    when(sensorReadingRepository.sumEntrancesOverlappingDay(any(), any())).thenReturn(0L);
+    when(visitRepository.countByVisitDate(any())).thenReturn(1L);
+
+    CanvasAggregateResponse response = service.aggregate("2026-11-27");
+
+    assertThat(response.dataMode()).isEqualTo("ARTIFICIAL");
+    assertThat(response.observedDigitalVisits()).isEqualTo(1);
+    assertThat(response.estimatedTotalVisits()).isNull();
   }
 
   @Test
@@ -219,6 +284,7 @@ class CanvasAggregateServiceTest {
                 any(), any()))
         .thenReturn(List.of());
     when(sensorReadingRepository.sumEntrancesOverlappingDay(any(), any())).thenReturn(0L);
+    when(visitRepository.countByVisitDateAndEvidenceNot(any(), any())).thenReturn(0L);
 
     CanvasAggregateResponse response = service.aggregate("2026-11-27");
     String json =

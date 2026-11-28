@@ -11,6 +11,7 @@ Mark each row during defense prep. Fix real gaps in code; do not hide failing te
 | 3 | Цель / маршрут / favorite | Activity accepted; personal SVG changes (incl. empty categories) | Unit + API |
 | 4 | «Для вас» | Cookie recommendations; guest → general | API tested |
 | 5 | `/canvas` on another device | Aggregates update on revision poll; no visitorId/email | API tested; UI manual |
+| 5b | `/canvas/live` projector mode | Art + title + date + participants + QR; no admin chrome; offline keeps frame | Stage 11.4 Playwright |
 | 6 | Check-in + purpose ART | Visit purpose ART; coords never stored | API tested |
 | 6b | Demo check-in (no GPS) | `DEMO_SIMULATED`; capability on; labeled demo | Stage 11.1 API + Playwright |
 | 7 | Same-day re-check-in | No extra visit; purpose can refine | API tested |

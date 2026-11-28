@@ -21,6 +21,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import ru.ges2.portrait.repository.ActivityRepository;
 import ru.ges2.portrait.repository.SensorReadingRepository;
+import ru.ges2.portrait.repository.VisitRepository;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -30,12 +31,14 @@ class CanvasApiIntegrationTest {
   @Autowired private MockMvc mockMvc;
   @Autowired private ActivityRepository activityRepository;
   @Autowired private SensorReadingRepository sensorReadingRepository;
+  @Autowired private VisitRepository visitRepository;
 
   private final ObjectMapper objectMapper = new ObjectMapper();
 
   @BeforeEach
   void clearActivities() {
     activityRepository.deleteAll();
+    visitRepository.deleteAll();
     sensorReadingRepository.deleteAll();
   }
 
@@ -49,6 +52,7 @@ class CanvasApiIntegrationTest {
             .andExpect(jsonPath("$.date").exists())
             .andExpect(jsonPath("$.revision").exists())
             .andExpect(jsonPath("$.estimatedTotalVisits").value((Object) null))
+            .andExpect(jsonPath("$.observedDigitalVisits").value(0))
             .andExpect(jsonPath("$.dataMode").value("ARTIFICIAL"))
             .andExpect(jsonPath("$.interactions").value(0))
             .andReturn();

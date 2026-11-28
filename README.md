@@ -21,7 +21,8 @@ Hackathon **prototype** for defense (Stage 11.1 demo check-in). Visitor actions 
 | Path | Role |
 |------|------|
 | `/app` | Mobile visitor — catalog, portrait, check-in, favorites |
-| `/canvas` | Public fullscreen collective artwork (aggregates only; polls) |
+| `/canvas` | Public collective artwork — view/manage (date, meta, poster) |
+| `/canvas/live` | Exhibition installation: nearly fullscreen art + QR to `/app` |
 | `/dashboard` | **Protected** analytics hub — marketer Basic auth before any data |
 
 Also: `/app/events`, `/app/events/:id`, `/app/artworks/:id`, `/app/portrait`, `/app/favorites`.
@@ -39,7 +40,7 @@ docker compose up --build
 - UI: http://localhost/
 - Health: http://localhost/api/health
 - Visitor: http://localhost/app
-- Canvas: http://localhost/canvas
+- Canvas: http://localhost/canvas · Live installation: http://localhost/canvas/live
 - Dashboard: http://localhost/dashboard
 - Swagger (local backend port): http://localhost:8080/api/swagger-ui.html
 

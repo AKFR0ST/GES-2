@@ -96,6 +96,16 @@ Columns: `email,segments,marketing_consent_updated_at`. Only voluntary email + g
 | unique physical unavailable | status text (e.g. «Недостаточно данных») |
 | empty popular events | «Нет данных за период.» |
 | canvas `estimatedTotalVisits` null | omit / not shown as physical visits |
+| canvas `observedDigitalVisits` 0 | show 0 / omit emphasis — never invent |
+
+## Collective canvas (`GET /api/canvas`)
+
+| Field | Definition |
+|-------|------------|
+| `observedProfiles` | Unique digital profiles with voluntary saved activity that Moscow day (after small-group rules). **Live installation “участники” metric.** Not physical visitors, not sensor entrances. |
+| `interactions` | Sum of published action buckets (aligned with suppression). |
+| `observedDigitalVisits` | Rows in `visits` for that Moscow day. Includes `DEMO_SIMULATED` only when `dataMode=ARTIFICIAL`. Published as 0 when raw count is below the active small-group threshold. **Never summed** with `estimatedTotalVisits`. |
+| `estimatedTotalVisits` | Sensor counter entrances for the day (null when none). Separate physical-flow metric. |
 
 ## What must not be mixed
 

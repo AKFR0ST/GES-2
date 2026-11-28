@@ -1,48 +1,37 @@
-# Progress — Stage 11.3 (generative art engine)
+# Progress — Stage 11.4 (collective art installation)
 
 ## P0 readiness
 
 | Item | Status |
 |------|--------|
-| DEF-01 SVG `height="auto"` removed (CSS + viewBox only) | Done |
-| DEF-02 favorite after route changes SVG structure | Done (generator mutate + stats epoch + e2e wait) |
-| Composition rules (dominant/accent/hatch/asymmetry) | Done — `portraitRules.ts` replaceable |
-| Saturation: mutate at layer/global caps | Done |
-| Animation 400–900ms + prefers-reduced-motion | Done |
-| PNG poster framing (title/date/GES-2, margins, DEMO) | Done |
-| Unit tests (guest→favorite→cap→reload) | Done |
-| Evolution screenshots (≥5) | Store `docs/stage-11-3-art/` |
+| `/canvas` view/manage kept | Done |
+| `/canvas/live` installation (art, title, date, participants, QR, DEMO) | Done |
+| QR offline to public HTTPS `/app` (`VITE_PUBLIC_APP_ORIGIN`) | Done |
+| Composition shares Stage 11.3 language; category-cap mutations | Done |
+| `observedDigitalVisits` on aggregate (DEMO in ARTIFICIAL; not summed with sensors) | Done |
+| Poll animations only on revision change; offline keep-last | Done |
+| Playwright canvas-live + screenshots → store docs | Done / in progress |
 | PR | Open — do not merge |
 | VPS deploy | **Not done** — this worker must not deploy |
 
-## Done this stage
+## Participant metric
 
-- Art model: composition guides, filled+outline, stroke variety, hatch/dots textures, intersections via layered draw order
-- Data→form mapping kept in rules (exhibitions/rect, performances/line, games/dots, workshops/hatch, tours/arrow, routes/arrows, visits/rects, attended/major mutate)
-- Favorite always adds `fav-*` accents **and** mutates existing geometry (DEF-02)
-- `VisitorContext` stats epoch guard against stale overlapping `getVisitorStats` responses
-- Portrait `data-portrait-revision` for e2e structural waits; e2e asserts `#fav-*` after favorite
+**`observedProfiles` / «участники»:** unique digital profiles with voluntary saved activity for the Moscow calendar day, after small-group suppression. Not physical visitors and not counter entrances.
 
 ## Run / check commands
 
 ```bash
 cd frontend && npm ci && npm test && npm run build
-# optional live e2e:
+cd backend && ./mvnw -q test -Dtest=CanvasAggregateServiceTest,CanvasApiIntegrationTest
+# local live e2e + screenshots:
 # npx playwright install chromium
-# E2E_BASE_URL=https://ges2.95-56-251-100.sslip.io npm run test:e2e -- --project=desktop-chromium e2e/portrait.spec.ts
+# npm run build && npx vite preview --host 127.0.0.1 --port 4173
+# E2E_BASE_URL=http://127.0.0.1:4173 CANVAS_LIVE_SHOT_DIR=/cursor/stores/.../docs/stage-11-4-canvas-live \
+#   npx playwright test --project=desktop-chromium e2e/canvas-live.spec.ts
 ```
-
-## Checks actually run (this agent)
-
-- `npm test` — 31 pass
-- `npm run build` — OK
-- Chromium evolution screenshots → agent store `docs/stage-11-3-art/`
-- WebKit — host deps unavailable in this VM
-- Live VPS — **not deployed** from this worker
 
 ## Limits
 
-- Temporary art rules in `portraitRules.ts` — designer-replaceable; no designer mockups found in repo
-- DEMO_SIMULATED affects portrait via `visits` count (same as other digital visits); poster DEMO label is opt-in via `demoLabeled`
-- No backend/schema change
-- No VPS / secrets changes from this worker
+- Live route not on VPS until a later deploy
+- Dual-context against live VPS skips until `/canvas/live` is deployed
+- QR defaults to `window.location.origin` or documented sslip.io when env unset

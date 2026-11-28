@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import ru.ges2.portrait.domain.VisitEvidence;
 import ru.ges2.portrait.entity.Visit;
 
 public interface VisitRepository extends JpaRepository<Visit, UUID> {
@@ -18,6 +19,8 @@ public interface VisitRepository extends JpaRepository<Visit, UUID> {
   void deleteByVisitorId(UUID visitorId);
 
   long countByVisitDate(LocalDate visitDate);
+
+  long countByVisitDateAndEvidenceNot(LocalDate visitDate, VisitEvidence evidence);
 
   List<Visit> findByVisitDateGreaterThanEqualAndVisitDateLessThanEqualOrderByVisitDateAsc(
       LocalDate from, LocalDate to);
