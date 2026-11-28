@@ -16,8 +16,8 @@ import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse;
 import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.InsightTemplate;
 
 /**
- * Builds marketer observations from computed aggregates only. GigaChat may phrase hypotheses; it
- * must not invent numeric facts. Without credentials or on error → template fallback.
+ * Builds marketer observations from computed aggregates only. GigaChat may polish wording; it must
+ * not invent or recompute numeric facts. Without credentials or on error → template fallback.
  */
 @Service
 public class AiInsightsService {
@@ -27,10 +27,13 @@ public class AiInsightsService {
   private static final String SYSTEM =
       """
       Ты помощник маркетолога культурного пространства ГЭС-2.
-      Пиши по-русски 2–3 коротких наблюдения или маркетинговых гипотезы.
-      Используй ТОЛЬКО числа и факты из JSON пользователя. Не выдумывай метрики.
-      Не упоминай email, visitorId, ФИО, телефоны, сырые события.
-      Ответ — строго JSON-массив объектов {"title":"...","body":"...","marketingHypothesis":true|false}.
+      Тебе дан JSON с уже посчитанными структурированными инсайтами (observation, numericBasis, dataLimitation, proposedAction, hypothesisCheck).
+      Перефразируй ТОЛЬКО текстовые поля observation/proposedAction/dataLimitation/hypothesisCheck по-русски, кратко и ясно.
+      ЗАПРЕЩЕНО: выдумывать или менять числа; добавлять причинность без данных; заявлять рост без сопоставимого прошлого периода.
+      Не упоминай email, visitorId, ФИО, телефоны.
+      Ответ — строго JSON-массив объектов с полями:
+      title, observation, numericBasis, dataLimitation, proposedAction, hypothesisCheck (строка или null), marketingHypothesis (boolean).
+      Поле numericBasis копируй без изменений из входа.
       """;
 
   private final AnalyticsMetricsService analyticsMetricsService;
@@ -55,7 +58,7 @@ public class AiInsightsService {
     try {
       String raw =
           gigaChatClient.complete(SYSTEM, objectMapper.writeValueAsString(safePayload));
-      List<Observation> parsed = parseObservations(raw);
+      List<Observation> parsed = parseObservations(raw, metrics.insights());
       if (parsed.isEmpty()) {
         return templateResponse(metrics, limits, "empty_model_output", true);
       }
@@ -64,7 +67,7 @@ public class AiInsightsService {
           metrics.from(),
           metrics.to(),
           metrics.timezone(),
-          parsed.subList(0, Math.min(3, parsed.size())),
+          parsed.subList(0, Math.min(5, parsed.size())),
           limits,
           null,
           true);
@@ -84,7 +87,15 @@ public class AiInsightsService {
       boolean configured) {
     List<Observation> observations = new ArrayList<>();
     for (InsightTemplate t : metrics.insights()) {
-      observations.add(new Observation(t.title(), t.body() + " " + t.limit(), false));
+      observations.add(
+          new Observation(
+              t.title(),
+              t.observation(),
+              t.numericBasis(),
+              t.dataLimitation(),
+              t.proposedAction(),
+              t.hypothesisCheck(),
+              t.hypothesisCheck() != null && !t.hypothesisCheck().isBlank()));
     }
     return new AiInsightsResponse(
         "TEMPLATE",
@@ -97,20 +108,57 @@ public class AiInsightsService {
         configured);
   }
 
-  private List<Observation> parseObservations(String raw) throws Exception {
+  private List<Observation> parseObservations(String raw, List<InsightTemplate> templates)
+      throws Exception {
     String json = extractJsonArray(raw);
     List<Map<String, Object>> rows =
         objectMapper.readValue(json, new TypeReference<List<Map<String, Object>>>() {});
     List<Observation> out = new ArrayList<>();
-    for (Map<String, Object> row : rows) {
-      String title = stringVal(row.get("title"));
-      String body = stringVal(row.get("body"));
-      if (title.isBlank() || body.isBlank()) continue;
+    for (int i = 0; i < rows.size(); i++) {
+      Map<String, Object> row = rows.get(i);
+      InsightTemplate fallback = i < templates.size() ? templates.get(i) : null;
+      String title = firstNonBlank(stringVal(row.get("title")), fallback == null ? "" : fallback.title());
+      String observation =
+          firstNonBlank(
+              stringVal(row.get("observation")),
+              firstNonBlank(stringVal(row.get("body")), fallback == null ? "" : fallback.observation()));
+      // Always prefer template numeric basis — model must not invent numbers.
+      String numericBasis =
+          fallback != null && fallback.numericBasis() != null && !fallback.numericBasis().isBlank()
+              ? fallback.numericBasis()
+              : stringVal(row.get("numericBasis"));
+      String dataLimitation =
+          firstNonBlank(
+              stringVal(row.get("dataLimitation")),
+              fallback == null ? "" : fallback.dataLimitation());
+      String proposedAction =
+          firstNonBlank(
+              stringVal(row.get("proposedAction")),
+              fallback == null ? "" : fallback.proposedAction());
+      String hypothesisCheck = stringVal(row.get("hypothesisCheck"));
+      if (hypothesisCheck.isBlank() && fallback != null) {
+        hypothesisCheck = fallback.hypothesisCheck() == null ? "" : fallback.hypothesisCheck();
+      }
+      if (hypothesisCheck.isBlank()) {
+        hypothesisCheck = null;
+      }
+      if (title.isBlank() || observation.isBlank()) continue;
       boolean hypothesis =
           row.get("marketingHypothesis") instanceof Boolean b
               ? b
               : Boolean.parseBoolean(String.valueOf(row.get("marketingHypothesis")));
-      out.add(new Observation(truncate(title, 120), truncate(body, 600), hypothesis));
+      if (!hypothesis && hypothesisCheck != null) {
+        hypothesis = true;
+      }
+      out.add(
+          new Observation(
+              truncate(title, 120),
+              truncate(observation, 600),
+              truncate(numericBasis, 400),
+              truncate(dataLimitation, 400),
+              truncate(proposedAction, 400),
+              hypothesisCheck == null ? null : truncate(hypothesisCheck, 300),
+              hypothesis));
     }
     return out;
   }
@@ -125,7 +173,7 @@ public class AiInsightsService {
     return trimmed;
   }
 
-  /** Aggregates + quality + sample sizes only — never contacts or ids. */
+  /** Aggregates + quality + precomputed insights — never contacts or ids. */
   Map<String, Object> safeAggregatePayload(AnalyticsMetricsResponse m) {
     Map<String, Object> root = new LinkedHashMap<>();
     root.put("from", m.from());
@@ -137,6 +185,8 @@ public class AiInsightsService {
             "rawEntrances", nullTo("null", m.counter().rawEntrances()),
             "correctedEstimate", nullTo("null", m.counter().correctedEstimate()),
             "demoCorrection", m.counter().demoCorrection(),
+            "multiSourceUnmerged", m.counter().multiSourceUnmerged(),
+            "sourceCount", m.counter().sourceCount(),
             "note", m.counter().note()));
     root.put(
         "digitalVisits",
@@ -144,12 +194,14 @@ public class AiInsightsService {
             "observedVisits", m.digitalVisits().observedVisits(),
             "uniqueObservedProfiles", m.digitalVisits().uniqueObservedProfiles(),
             "repeatProfilesShare", nullTo("null", m.digitalVisits().repeatProfilesShare()),
+            "demoSimulatedVisits", m.digitalVisits().demoSimulatedVisits(),
             "evidenceBreakdown", m.digitalVisits().evidenceBreakdown()));
     root.put(
         "coverage",
         Map.of(
             "ratio", nullTo("null", m.digitalCoverage().ratio()),
             "status", m.digitalCoverage().status(),
+            "periodCoverageQuality", m.digitalCoverage().periodCoverageQuality(),
             "anomalyOver100", m.digitalCoverage().anomalyOver100()));
     root.put(
         "goals",
@@ -157,44 +209,40 @@ public class AiInsightsService {
             "distribution", m.goals().distributionAmongObservedVisits(),
             "knownGoals", m.goals().knownGoals(),
             "unknownGoals", m.goals().unknownGoals(),
+            "leisureShareAmongObserved", nullTo("null", m.goals().leisureShareAmongObserved()),
+            "unknownShareAmongObserved", nullTo("null", m.goals().unknownShareAmongObserved()),
+            "shareDenominatorObservedVisits", m.goals().shareDenominatorObservedVisits(),
             "demoVocabulary", m.goals().demoVocabulary()));
-    root.put(
-        "interest",
-        Map.of(
-            "eventViews", m.interest().eventViews(),
-            "artworkScans", m.interest().artworkScans(),
-            "qrAttributedViews", m.interest().qrAttributedViews()));
-    root.put(
-        "dwell",
-        Map.of(
-            "averageSeconds", nullTo("null", m.dwell().averageSeconds()),
-            "sampleSize", m.dwell().sampleSize(),
-            "status", m.dwell().status()));
     root.put(
         "quality",
         Map.of(
             "sources", m.quality().sources(),
             "daysWithCounterCoverage", m.quality().daysWithCounterCoverage(),
             "daysInPeriod", m.quality().daysInPeriod(),
+            "periodCoverageQuality", m.quality().periodCoverageQuality(),
             "demoAssumptions", m.quality().demoAssumptions(),
             "caveats", m.quality().caveats()));
-    root.put(
-        "ticketTotals",
-        Map.of(
-            "events",
-            m.tickets().size(),
-            "validatedSum",
-            m.tickets().stream().mapToLong(t -> t.validated()).sum(),
-            "purchasedSum",
-            m.tickets().stream().mapToLong(t -> t.purchased()).sum()));
+    List<Map<String, Object>> insightMaps = new ArrayList<>();
+    for (InsightTemplate t : m.insights()) {
+      Map<String, Object> row = new LinkedHashMap<>();
+      row.put("title", t.title());
+      row.put("observation", t.observation());
+      row.put("numericBasis", t.numericBasis());
+      row.put("dataLimitation", t.dataLimitation());
+      row.put("proposedAction", t.proposedAction());
+      row.put("hypothesisCheck", t.hypothesisCheck() == null ? "null" : t.hypothesisCheck());
+      insightMaps.add(row);
+    }
+    root.put("precomputedInsights", insightMaps);
     return root;
   }
 
   private List<String> buildLimits(AnalyticsMetricsResponse m) {
     List<String> limits = new ArrayList<>();
-    limits.add("LLM не вычисляет и не выдумывает факты — только формулирует наблюдения по агрегатам.");
+    limits.add("LLM не вычисляет и не выдумывает факты — только перефразирует наблюдения по агрегатам.");
     limits.add("Не суммировать счётчик, билеты и цифровые визиты.");
     limits.add("В модель не передаются email, visitorId и сырые события.");
+    limits.add("Доля LEISURE — цифровая выборка, не вся физическая аудитория.");
     limits.addAll(m.quality().caveats());
     if (m.goals().demoVocabulary()) {
       limits.add("Словарь целей — временный DEMO.");
@@ -208,6 +256,11 @@ public class AiInsightsService {
 
   private static String stringVal(Object v) {
     return v == null ? "" : String.valueOf(v).trim();
+  }
+
+  private static String firstNonBlank(String a, String b) {
+    if (a != null && !a.isBlank()) return a;
+    return b == null ? "" : b;
   }
 
   private static String truncate(String s, int max) {

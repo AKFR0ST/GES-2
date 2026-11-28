@@ -637,14 +637,14 @@ code {
   }
 }
 
-/* Dashboard: wider marketer hub (still monochrome, text-first). */
+/* Dashboard: wide marketer hub (monochrome, text-first, Stage 11.5 four blocks). */
 .dashboard-main {
-  max-width: 920px;
+  max-width: 1120px;
 }
 
-@media (min-width: 1100px) {
+@media (min-width: 1280px) {
   .dashboard-main {
-    max-width: 1040px;
+    max-width: 1280px;
   }
 }
 
@@ -657,6 +657,11 @@ code {
 
 .dashboard-page .dash-header {
   margin-bottom: 0.75rem;
+}
+
+.dashboard-page .dash-header h1 {
+  margin: 0 0 0.25rem;
+  font-size: clamp(1.35rem, 2.2vw, 1.85rem);
 }
 
 .dash-period {
@@ -685,11 +690,42 @@ code {
   min-height: 40px;
 }
 
+.dash-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.dash-block {
+  border-top: 2px solid #000;
+  padding-top: 0.85rem;
+}
+
+.dash-block-head h2 {
+  margin: 0 0 0.2rem;
+  font-size: 1.15rem;
+}
+
+.dash-block-head p {
+  margin: 0 0 0.65rem;
+}
+
+.dash-subhead {
+  margin: 0.85rem 0 0.4rem;
+  font-size: 0.95rem;
+}
+
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: 0.75rem;
-  margin: 0.75rem 0;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0.65rem;
+  margin: 0.5rem 0 0.75rem;
+}
+
+@media (min-width: 900px) {
+  .kpi-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .kpi-item {
@@ -698,24 +734,38 @@ code {
   background: #fff;
 }
 
+.kpi-item.kpi-emphasis {
+  background: #f5f5f5;
+  box-shadow: inset 3px 0 0 #000;
+}
+
 .kpi-label {
   margin: 0;
-  font-size: 0.78rem;
+  font-size: 0.72rem;
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
 
 .kpi-value {
   margin: 0.35rem 0 0.15rem;
-  font-size: 1.25rem;
+  font-size: 1.15rem;
   font-weight: 700;
   word-break: break-word;
+  line-height: 1.25;
 }
 
 .kpi-hint {
   margin: 0;
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   color: #444;
+}
+
+.demo-kpi-strip {
+  margin: 0 0 0.75rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px dashed #000;
+  background: #fafafa;
+  font-size: 0.9rem;
 }
 
 .dash-chart {
@@ -726,13 +776,92 @@ code {
   margin: 0.5rem 0;
 }
 
+.insight-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+}
+
+@media (min-width: 900px) {
+  .insight-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.insight-card {
+  border: 1px solid #000;
+  padding: 0.7rem 0.8rem;
+  background: #fff;
+}
+
+.insight-card h3 {
+  margin: 0 0 0.4rem;
+  font-size: 0.98rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.insight-card p {
+  margin: 0.3rem 0;
+}
+
+.insight-badge {
+  display: inline-block;
+  border: 1px solid #000;
+  padding: 0.05rem 0.35rem;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-weight: 600;
+}
+
+.insight-hyp {
+  border-top: 1px solid #ccc;
+  padding-top: 0.4rem;
+  margin-top: 0.45rem;
+}
+
+.audience-grid,
+.quality-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+}
+
+@media (min-width: 900px) {
+  .audience-grid,
+  .quality-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.dash-details {
+  margin: 0.75rem 0 0;
+  border: 1px solid #ccc;
+  padding: 0.35rem 0.65rem;
+  background: #fafafa;
+}
+
+.dash-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.9rem;
+  padding: 0.25rem 0;
+}
+
+.dash-details-body {
+  padding: 0.35rem 0 0.5rem;
+}
+
 .seg-list {
   margin: 0.5rem 0 0;
   padding-left: 1.1rem;
 }
 
 .seg-list li {
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.85rem;
 }
 
 .insight-block {

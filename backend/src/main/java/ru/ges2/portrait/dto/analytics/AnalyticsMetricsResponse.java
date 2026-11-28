@@ -31,7 +31,16 @@ public record AnalyticsMetricsResponse(
       boolean correctionApplied,
       boolean demoCorrection,
       String note,
-      boolean intervalOverlapDetected) {}
+      boolean intervalOverlapDetected,
+      /** Distinct sensor sources contributing to the period sum. */
+      int sourceCount,
+      /**
+       * True when &gt;1 source contributes — sums are labeled separately; not a merged unique-entrance
+       * estimate.
+       */
+      boolean multiSourceUnmerged,
+      /** Intervals that overlap the period but are attributed to a start day outside it. */
+      int intervalsAttributedOutsidePeriod) {}
 
   public record DigitalVisitMetrics(
       /** Real operational observed visits — excludes {@code DEMO_SIMULATED}. */
@@ -50,7 +59,16 @@ public record AnalyticsMetricsResponse(
       Double ratio,
       String status,
       boolean anomalyOver100,
-      String note) {}
+      String note,
+      /**
+       * FULL / PARTIAL / NONE / UNAVAILABLE — period sensor coverage quality (separate from the
+       * coverage ratio).
+       */
+      String periodCoverageQuality,
+      /** Observed digital visits on days that also have counter attribution (comparable numerator). */
+      Long comparableObservedVisits,
+      /** Counter-based denominator used for the ratio (null when unavailable). */
+      Double comparableEstimatedFlow) {}
 
   public record GoalMetrics(
       Map<String, Long> distributionAmongObservedVisits,
@@ -58,7 +76,13 @@ public record AnalyticsMetricsResponse(
       long unknownGoals,
       Double shareOfEstimatedFlow,
       boolean demoVocabulary,
-      String note) {}
+      String note,
+      /** LEISURE / observedVisits — digital-sample share, not whole physical audience. */
+      Double leisureShareAmongObserved,
+      /** UNKNOWN / observedVisits. */
+      Double unknownShareAmongObserved,
+      /** Denominator for leisure/unknown/repeat shares among observed digital visits. */
+      long shareDenominatorObservedVisits) {}
 
   public record TicketEventMetrics(
       String eventId,
@@ -104,16 +128,36 @@ public record AnalyticsMetricsResponse(
       long knownGoals,
       long unknownGoals,
       List<String> demoAssumptions,
-      List<String> caveats) {}
+      List<String> caveats,
+      /** FULL / PARTIAL / NONE — sensor day coverage of the requested period. */
+      String periodCoverageQuality,
+      String attributionRule) {}
 
-  public record InsightTemplate(String id, String title, String body, String limit) {}
+  /**
+   * Structured auto-insight. Numbers come from SQL aggregates; GigaChat may polish wording only.
+   */
+  public record InsightTemplate(
+      String id,
+      String title,
+      String observation,
+      String numericBasis,
+      String dataLimitation,
+      String proposedAction,
+      /** Optional concrete hypothesis to check; null when none. */
+      String hypothesisCheck) {}
 
   public record SegmentMetric(
       String code,
+      String name,
       long sizeUniqueProfiles,
       long crmReachable,
       String potentialHypothesis,
       List<String> eventTags,
       List<String> proposals,
-      String note) {}
+      String note,
+      /** Typical interests from observed tags when data exists; empty if none. */
+      List<String> typicalInterests,
+      String marketingAction,
+      List<String> recommendedEvents,
+      String overlapNote) {}
 }

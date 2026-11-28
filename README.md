@@ -23,7 +23,7 @@ Hackathon **prototype** for defense (Stage 11.1 demo check-in). Visitor actions 
 | `/app` | Mobile visitor — catalog, portrait, check-in, favorites |
 | `/canvas` | Public collective artwork — view/manage (date, meta, poster) |
 | `/canvas/live` | Exhibition installation: nearly fullscreen art + QR to `/app` |
-| `/dashboard` | **Protected** analytics hub — marketer Basic auth before any data |
+| `/dashboard` | **Protected** Stage 11.5 marketer hub — four blocks (attendance, insights, audience, sources/CRM); Basic auth before any data |
 
 Also: `/app/events`, `/app/events/:id`, `/app/artworks/:id`, `/app/portrait`, `/app/favorites`.
 
@@ -105,7 +105,9 @@ cd frontend && npm test && npm run build
 
 - MVP: **one** observed digital visit per profile per Moscow calendar day (under-counts same-day re-entries)
 - Counter entrances ≠ unique people; correction `raw/(1-p)` only for justified undercount-only `p`; sensitivity ≠ CI
+- BUG-13: whole sensor interval → Moscow day of `interval_start` (dashboard period + series + canvas); never fully counted in two adjacent periods
 - Unique physical visitors only with justified `avgVisitFrequency`; else «Недостаточно данных»
+- Digital reach uses comparable days only; period coverage quality (`FULL`/`PARTIAL`/`NONE`) is separate; leisure share is digital-sample only
 - Do **not** sum counters + tickets + digital visits
 - QR / GPS / site open ≠ guaranteed physical presence; coords never stored or logged
 - `DEMO_SIMULATED` jury check-in ≠ physical visit and does not raise real-presence confidence

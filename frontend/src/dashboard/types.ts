@@ -8,6 +8,9 @@ export type CounterMetrics = {
   demoCorrection: boolean
   note: string
   intervalOverlapDetected: boolean
+  sourceCount: number
+  multiSourceUnmerged: boolean
+  intervalsAttributedOutsidePeriod: number
 }
 
 export type DigitalVisitMetrics = {
@@ -23,12 +26,27 @@ export type DigitalVisitMetrics = {
 
 export type SegmentMetric = {
   code: string
+  name: string
   sizeUniqueProfiles: number
   crmReachable: number
   potentialHypothesis: string
   eventTags: string[]
   proposals: string[]
   note: string
+  typicalInterests: string[]
+  marketingAction: string
+  recommendedEvents: string[]
+  overlapNote: string
+}
+
+export type InsightTemplate = {
+  id: string
+  title: string
+  observation: string
+  numericBasis: string
+  dataLimitation: string
+  proposedAction: string
+  hypothesisCheck: string | null
 }
 
 export type AnalyticsResponse = {
@@ -48,6 +66,9 @@ export type AnalyticsResponse = {
     status: string
     anomalyOver100: boolean
     note: string
+    periodCoverageQuality: string
+    comparableObservedVisits: number | null
+    comparableEstimatedFlow: number | null
   }
   goals: {
     distributionAmongObservedVisits: Record<string, number>
@@ -56,6 +77,9 @@ export type AnalyticsResponse = {
     shareOfEstimatedFlow: number | null
     demoVocabulary: boolean
     note: string
+    leisureShareAmongObserved: number | null
+    unknownShareAmongObserved: number | null
+    shareDenominatorObservedVisits: number
   }
   tickets: Array<{
     eventId: string
@@ -102,13 +126,10 @@ export type AnalyticsResponse = {
     unknownGoals: number
     demoAssumptions: string[]
     caveats: string[]
+    periodCoverageQuality: string
+    attributionRule: string
   }
-  insights: Array<{
-    id: string
-    title: string
-    body: string
-    limit: string
-  }>
+  insights: InsightTemplate[]
   segments: SegmentMetric[]
 }
 
