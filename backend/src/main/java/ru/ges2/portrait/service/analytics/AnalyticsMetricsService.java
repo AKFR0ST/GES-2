@@ -98,20 +98,24 @@ public class AnalyticsMetricsService {
         activityRepository.findByOccurredAtGreaterThanEqualAndOccurredAtLessThanOrderByOccurredAtAsc(
             period.startInclusive(), period.endExclusive());
 
+    List<Visit> realVisits = realPresenceVisits(visits);
+    List<Visit> demoSimulated = demoSimulatedVisits(visits);
+
     CounterMetrics counter = buildCounter(sensors, calibration);
-    DigitalVisitMetrics digital = buildDigital(visits, period);
+    DigitalVisitMetrics digital = buildDigital(realVisits, demoSimulated, period);
     UniquePhysicalVisitors uniquePhysical = buildUniquePhysical(counter, calibration);
-    DigitalCoverage coverage = buildCoverage(digital.observedVisits(), counter, visits);
-    GoalMetrics goals = buildGoals(visits, counter);
+    DigitalCoverage coverage = buildCoverage(digital.observedVisits(), counter, realVisits);
+    GoalMetrics goals = buildGoals(realVisits, counter);
     List<TicketEventMetrics> ticketMetrics = buildTickets(tickets);
     InterestMetrics interest = buildInterest(activities);
-    DwellMetrics dwell = buildDwell(visits);
-    List<DailySeriesPoint> series = buildSeries(period, visits, sensors);
+    DwellMetrics dwell = buildDwell(realVisits);
+    List<DailySeriesPoint> series = buildSeries(period, realVisits, sensors);
     List<PopularEventMetric> popular = buildPopularEvents(activities);
-    DataQuality quality = buildQuality(period, sensors, tickets, visits, goals, calibration, counter);
+    DataQuality quality =
+        buildQuality(period, sensors, tickets, realVisits, demoSimulated, goals, calibration, counter);
     List<InsightTemplate> insights = buildInsights(digital, counter, goals, coverage, uniquePhysical);
     List<SegmentMetric> segments =
-        includeSegments ? segmentAnalyticsService.build(period, visits) : List.of();
+        includeSegments ? segmentAnalyticsService.build(period, realVisits) : List.of();
 
     return new AnalyticsMetricsResponse(
         period.from().toString(),
@@ -190,25 +194,48 @@ public class AnalyticsMetricsService {
         overlap);
   }
 
-  private DigitalVisitMetrics buildDigital(List<Visit> visits, AnalyticsPeriod period) {
+  private static List<Visit> realPresenceVisits(List<Visit> visits) {
+    return visits.stream().filter(v -> v.getEvidence() != VisitEvidence.DEMO_SIMULATED).toList();
+  }
+
+  private static List<Visit> demoSimulatedVisits(List<Visit> visits) {
+    return visits.stream().filter(v -> v.getEvidence() == VisitEvidence.DEMO_SIMULATED).toList();
+  }
+
+  private DigitalVisitMetrics buildDigital(
+      List<Visit> realVisits, List<Visit> demoSimulated, AnalyticsPeriod period) {
     Map<String, Long> evidence = new LinkedHashMap<>();
     for (VisitEvidence e : VisitEvidence.values()) {
       evidence.put(e.name(), 0L);
     }
     Set<UUID> profiles = new LinkedHashSet<>();
-    for (Visit visit : visits) {
+    for (Visit visit : realVisits) {
       profiles.add(visit.getVisitorId());
       evidence.merge(visit.getEvidence().name(), 1L, Long::sum);
     }
+    for (Visit visit : demoSimulated) {
+      evidence.merge(visit.getEvidence().name(), 1L, Long::sum);
+    }
     long unique = profiles.size();
-    List<UUID> repeats = visitRepository.findRepeatVisitorIds(period.from(), period.to());
-    Double repeatShare = unique == 0 ? null : (double) repeats.size() / (double) unique;
+    // Repeat share from real visits only — DEMO_SIMULATED must not inflate operational KPIs.
+    Map<UUID, Set<LocalDate>> daysByVisitor = new LinkedHashMap<>();
+    for (Visit visit : realVisits) {
+      daysByVisitor
+          .computeIfAbsent(visit.getVisitorId(), id -> new LinkedHashSet<>())
+          .add(visit.getVisitDate());
+    }
+    long repeats = daysByVisitor.values().stream().filter(days -> days.size() >= 2).count();
+    Double repeatShare = unique == 0 ? null : (double) repeats / (double) unique;
     return new DigitalVisitMetrics(
-        visits.size(),
+        realVisits.size(),
         unique,
         repeatShare,
         evidence,
-        "Observed digital visits (one profile + Moscow day). Repeat share is of observed profiles — not real GES-2 audience repeat rate. SELF_REPORTED/PROBABLE_PRESENCE are weaker than TICKET_VALIDATED.");
+        demoSimulated.size(),
+        "Observed digital visits exclude DEMO_SIMULATED from operational KPIs (one profile + Moscow day). "
+            + "demoSimulatedVisits are jury simulations — not real physical presence. "
+            + "SELF_REPORTED/PROBABLE_PRESENCE are weaker than TICKET_VALIDATED. "
+            + "DEMO_SIMULATED never raises real-presence confidence.");
   }
 
   private UniquePhysicalVisitors buildUniquePhysical(
@@ -528,7 +555,8 @@ public class AnalyticsMetricsService {
       AnalyticsPeriod period,
       List<SensorReading> sensors,
       List<TicketRecord> tickets,
-      List<Visit> visits,
+      List<Visit> realVisits,
+      List<Visit> demoSimulated,
       GoalMetrics goals,
       Optional<ResearchCalibration> calibration,
       CounterMetrics counter) {
@@ -559,6 +587,12 @@ public class AnalyticsMetricsService {
       demoAssumptions.add("Research calibration path is an emulator, not a live survey feed.");
     }
     demoAssumptions.add("Demo geofence center/radius until approved site survey.");
+    if (!demoSimulated.isEmpty()) {
+      demoAssumptions.add(
+          "DEMO_SIMULATED visits ("
+              + demoSimulated.size()
+              + ") are jury simulations — excluded from real operational KPIs / presence confidence.");
+    }
 
     List<String> caveats = new ArrayList<>();
     caveats.add("Raw counter entrances ≠ unique people.");
@@ -568,7 +602,7 @@ public class AnalyticsMetricsService {
       caveats.add("Sensor interval overlap detected within a source.");
     }
     long weak =
-        visits.stream()
+        realVisits.stream()
             .filter(
                 v ->
                     v.getEvidence() == VisitEvidence.SELF_REPORTED
@@ -576,6 +610,12 @@ public class AnalyticsMetricsService {
             .count();
     if (weak > 0) {
       caveats.add("Includes " + weak + " weak self-report/geo observed visits.");
+    }
+    if (!demoSimulated.isEmpty()) {
+      caveats.add(
+          "DEMO_SIMULATED count="
+              + demoSimulated.size()
+              + " (simulation only; not PROBABLE_PRESENCE / not physical).");
     }
     if (tickets.isEmpty()) {
       caveats.add("No ticket rows in period.");

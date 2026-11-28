@@ -1,6 +1,6 @@
 # GES-2 — Живой портрет
 
-Hackathon **prototype** for defense (Stage 9 polish). Visitor actions change a personal abstract portrait, a collective canvas, and marketer analytics. External counters/tickets/research are merged **without double counting**. This is **not** production-ready and makes **no** legal-compliance claim.
+Hackathon **prototype** for defense (Stage 11.1 demo check-in). Visitor actions change a personal abstract portrait, a collective canvas, and marketer analytics. External counters/tickets/research are merged **without double counting**. This is **not** production-ready and makes **no** legal-compliance claim.
 
 ## Stack
 
@@ -70,6 +70,7 @@ cd frontend && npm test && npm run build
 | `GES2_DEMO_SCENARIO_DAYS` | 7–30 (default 14) |
 | `GES2_DEMO_FORCE_RESEED` | Local purge+rewrite of scenario (no public API) |
 | `GES2_GEOFENCE_*` | Demo geofence (not a legal boundary) |
+| `GES2_DEMO_CHECKIN_ENABLED` | Jury demo check-in (needs `demo` profile + `true`; default off) |
 | `GES2_IMPORT_*` | CSV emulator paths / poll |
 | `GES2_GIGACHAT_*` | Optional AI insights |
 | `VITE_FEATURE_POSTER` / `VITE_FEATURE_PWA` | Build-time FE flags |
@@ -79,6 +80,7 @@ cd frontend && npm test && npm run build
 - **Catalog** seed: fictional events/artworks (relative dates) — not real GES-2 programme.
 - **Scenario seed** (demo profile): ~14 Moscow days of sensors + tickets + 8 observed profiles (different goals, repeats, UNKNOWN, `@example.invalid` contacts). Sources: `demo-scenario-counter`, `demo-scenario-tickets`.
 - **Canvas** `dataMode=ARTIFICIAL` on demo profile; dashboard marks DEMO corrections / goal vocabulary.
+- **Demo check-in** (Stage 11.1): `POST /api/visits/demo-check-in` when `demo` profile **and** `GES2_DEMO_CHECKIN_ENABLED=true`. Capability: `GET /api/capabilities`. Evidence `DEMO_SIMULATED` — **not** real presence; excluded from real operational KPIs. Public demo contacts stay `@example.invalid` only.
 - **CSV samples:** [demo-data/README.md](demo-data/README.md) — copy into `inbox/` for live import demos.
 - **Reload (local only):** `./scripts/reload-demo-data.sh --yes` or `GES2_DEMO_FORCE_RESEED=true`. **No public reset endpoint.**
 - UI KPIs are **not** hardwired — they come from SQL for the selected period.
@@ -88,7 +90,7 @@ cd frontend && npm test && npm run build
 - Anonymous guest catalog; voluntary profile + consents (персонализация / геолокация / подписка)
 - Personal SVG portrait from seed + layered actions (replaceable `portraitRules.ts`)
 - Collective canvas aggregates with small-group suppression; saturation still mutates on revision
-- Observed visits: purpose confirmed at check-in; voluntary / demo geofence / ticket-validated
+- Observed visits: purpose confirmed at check-in; voluntary / demo geofence / ticket-validated / optional jury `DEMO_SIMULATED`
 - Visitor «Для вас»: `GET /api/visitor/recommendations` (cookie); marketer recommendations unchanged
 - Voluntary CRM contact on portrait: `PUT /api/visitor/contact` (unverified email; no send)
 - Sensor/ticket CSV import (idempotent; same-source overlaps rejected); research calibration JSON
@@ -105,6 +107,7 @@ cd frontend && npm test && npm run build
 - Unique physical visitors only with justified `avgVisitFrequency`; else «Недостаточно данных»
 - Do **not** sum counters + tickets + digital visits
 - QR / GPS / site open ≠ guaranteed physical presence; coords never stored or logged
+- `DEMO_SIMULATED` jury check-in ≠ physical visit and does not raise real-presence confidence
 - Demo geofence and DEMO goals vocabulary until case-owner data
 
 See [docs/metrics.md](docs/metrics.md).
@@ -137,8 +140,8 @@ Portrait and canvas geometry are **temporary monochrome SVG** placeholders. Rule
 
 | Area | Paths |
 |------|--------|
-| Public | `GET /api/health`, `/api/events`, `/api/artworks/{id}`, `/api/canvas` |
-| Visitor cookie | `GET/POST /api/visitor`, `/api/consents`, `/api/activities`, `/api/visits/*` |
+| Public | `GET /api/health`, `/api/capabilities`, `/api/events`, `/api/artworks/{id}`, `/api/canvas` |
+| Visitor cookie | `GET/POST /api/visitor`, `/api/consents`, `/api/activities`, `/api/visits/*` (incl. `demo-check-in`) |
 | Marketer Basic | `/api/analytics/**`, `/api/recommendations`, `/api/crm/export`, `/api/import/**` |
 | Docs | `/api/swagger-ui.html` |
 
@@ -150,6 +153,7 @@ Full semantics: earlier stage sections in git history + [docs/metrics.md](docs/m
 |---------|---------|---------|
 | Poster | `VITE_FEATURE_POSTER=false` | on |
 | PWA | `VITE_FEATURE_PWA=false` | on |
+| Demo check-in | `GES2_DEMO_CHECKIN_ENABLED=false` (also needs `demo` profile) | off |
 | GigaChat | `GES2_GIGACHAT_ENABLED=false` / empty key | off |
 | Achievements | — | **not shipped** |
 

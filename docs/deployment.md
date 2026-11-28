@@ -84,6 +84,7 @@ Expected: `/` redirects to `/app`; `/api/health` returns JSON status via the pro
 | `GES2_COOKIE_SECURE` | `true` only behind HTTPS; see HTTP mode below |
 | `GES2_DEMO_SCENARIO_DAYS` | `14` (7–30) |
 | `GES2_DEMO_FORCE_RESEED` | **`false`** on redeploy |
+| `GES2_DEMO_CHECKIN_ENABLED` | `true` only for jury off-site demo; needs `demo` profile; records `DEMO_SIMULATED` |
 | `GES2_IMPORT_*` | Inbox paths mounted from `./demo-data` |
 | `GES2_GIGACHAT_*` | Optional; leave disabled without a real key |
 

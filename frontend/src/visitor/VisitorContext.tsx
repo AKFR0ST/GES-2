@@ -12,6 +12,8 @@ import {
   canRecordPersonal,
   checkInVisit,
   checkOutVisit,
+  demoCheckInVisit,
+  getCapabilities,
   getVisitor,
   getVisitorStats,
   listEvents,
@@ -62,9 +64,15 @@ type VisitorContextValue = {
     confirmPurpose?: boolean
     purpose?: string
   }) => Promise<VisitCheckResult | null>
+  demoCheckIn: (body: {
+    confirmPurpose?: boolean
+    purpose?: string
+  }) => Promise<VisitCheckResult | null>
   checkOut: () => Promise<VisitCheckResult | null>
   favorites: Set<string>
   canRecord: boolean
+  /** Server-gated jury simulation; never trust URL/localStorage alone. */
+  demoCheckInEnabled: boolean
 }
 
 const VisitorContext = createContext<VisitorContextValue | null>(null)
@@ -77,11 +85,17 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [flash, setFlash] = useState<string | null>(null)
+  const [demoCheckInEnabled, setDemoCheckInEnabled] = useState(false)
 
   const refresh = useCallback(async () => {
-    const [profile, catalog] = await Promise.all([getVisitor(), listEvents()])
+    const [profile, catalog, caps] = await Promise.all([
+      getVisitor(),
+      listEvents(),
+      getCapabilities().catch(() => ({ demoCheckInEnabled: false })),
+    ])
     setVisitor(profile)
     setEvents(catalog)
+    setDemoCheckInEnabled(Boolean(caps.demoCheckInEnabled))
     if (canRecordPersonal(profile)) {
       setStats(await getVisitorStats())
     } else {
@@ -241,6 +255,34 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
     [visitor],
   )
 
+  const demoCheckIn = useCallback(
+    async (body: { confirmPurpose?: boolean; purpose?: string }) => {
+      if (!canRecordPersonal(visitor)) {
+        setFlash('Сначала создайте портрет и включите персонализацию.')
+        return null
+      }
+      setSaving(true)
+      setError(null)
+      try {
+        const result = await demoCheckInVisit(body)
+        setStats(await getVisitorStats())
+        setFlash(localizeVisitorMessage(result.message))
+        return result
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? localizeVisitorMessage(err.message)
+            : 'Не удалось выполнить демо-симуляцию',
+        )
+        setFlash(null)
+        return null
+      } finally {
+        setSaving(false)
+      }
+    },
+    [visitor],
+  )
+
   const checkOut = useCallback(async () => {
     if (!canRecordPersonal(visitor)) {
       setFlash('Сначала создайте портрет и включите персонализацию.')
@@ -344,9 +386,11 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
     updateContact,
     saveAction,
     checkIn,
+    demoCheckIn,
     checkOut,
     favorites,
     canRecord,
+    demoCheckInEnabled,
   }
 
   return <VisitorContext.Provider value={value}>{children}</VisitorContext.Provider>

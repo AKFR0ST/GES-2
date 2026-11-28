@@ -34,10 +34,13 @@ public record AnalyticsMetricsResponse(
       boolean intervalOverlapDetected) {}
 
   public record DigitalVisitMetrics(
+      /** Real operational observed visits — excludes {@code DEMO_SIMULATED}. */
       long observedVisits,
       long uniqueObservedProfiles,
       Double repeatProfilesShare,
       Map<String, Long> evidenceBreakdown,
+      /** Jury simulation visits counted separately; never as real physical presence. */
+      long demoSimulatedVisits,
       String note) {}
 
   public record UniquePhysicalVisitors(

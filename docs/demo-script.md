@@ -25,12 +25,26 @@ Prototype «Живой портрет ГЭС-2». Data may be **ARTIFICIAL / DEM
 | 2:40 | Sensor CSV / re-import | Counter rises; overlaps rejected; **idempotent** |
 | 2:55 | Close | Limits: 1 profile×day visit; counters ≠ unique people; not production |
 
+## Jury outside GES-2 (Stage 11.1 demo check-in)
+
+Requires `SPRING_PROFILES_ACTIVE=demo` **and** `GES2_DEMO_CHECKIN_ENABLED=true` (server). Capability: `GET /api/capabilities` → `demoCheckInEnabled`.
+
+1. Phone on `/app` → «Создать мой портрет».
+2. «Мой визит» → **«Симулировать посещение ГЭС-2»** (no GPS permission).
+3. Confirm purpose → success labeled **DEMO** / not real presence.
+4. Portrait/stats refresh; canvas reacts via prior purpose/activity in ARTIFICIAL mode.
+5. Dashboard: `demoSimulatedVisits` rises; **observedVisits** (real KPI) does **not**.
+
+Do **not** present this as physical presence. Real «Я в ГЭС-2» and voluntary no-GPS paths stay available.
+
 ## Fallback without jury phones
 
 - One laptop: `/app` in a narrow window (~390px) + `/canvas` fullscreen + `/dashboard` in another tab.
 - Skip geo: use voluntary «Отметить посещение» — labeled lower evidence; still confirm purpose.
+- Or enable demo check-in (above) when jury is off-site.
 - Skip live import: show already-seeded 14-day scenario KPIs; mention inbox emulator.
 - No LLM key: AI button returns **TEMPLATE** insights — say so.
+- Public demo install: synthetic contacts only (`@example.invalid`).
 
 ## Screen-record tips
 
@@ -45,6 +59,7 @@ Prototype «Живой портрет ГЭС-2». Data may be **ARTIFICIAL / DEM
 |--------|---------|---------------------|
 | Favorite / view | Canvas interactions; popular events; personal SVG | Counter entrances; unique physical visitors |
 | Check-in (voluntary/geo) + confirmed purpose | Observed digital visits; evidence; visit goal / UNKNOWN | Raw counter; tickets; PURPOSE_SELECTED alone |
+| Demo check-in (`DEMO_SIMULATED`) | Personal portrait visit count; `demoSimulatedVisits`; evidence breakdown | Real observedVisits / coverage / unique physical / presence confidence |
 | Contact + MARKETING | CRM-reachable row | Public canvas (no email) |
 | Sensor CSV import | Raw entrances; corrected estimate (if demo p); coverage denominator | Observed visits count |
 | Ticket VALIDATED + linked visitor | Ticket event stats; may raise visit evidence / EVENT_ATTENDED once | Summing into counter entrances |

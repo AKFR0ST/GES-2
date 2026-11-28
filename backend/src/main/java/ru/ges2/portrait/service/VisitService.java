@@ -10,6 +10,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ru.ges2.portrait.config.Ges2Properties;
 import ru.ges2.portrait.domain.ConsentType;
 import ru.ges2.portrait.domain.PresenceVerdict;
 import ru.ges2.portrait.domain.VisitEvidence;
@@ -31,34 +32,38 @@ public class VisitService {
 
   public static final ZoneId MOSCOW = ZoneId.of("Europe/Moscow");
 
+  /** Server-chosen demo accuracy (~20 m). Not a client GPS reading. */
+  public static final double DEMO_ACCURACY_METERS = 20.0;
+
   private static final String DURATION_NOTE =
       "Оценка длительности только для этой наблюдаемой подвыборки — не показатель всей аудитории.";
 
   private final VisitorService visitorService;
   private final VisitRepository visitRepository;
   private final GeofenceService geofenceService;
+  private final DemoCheckInGate demoCheckInGate;
+  private final Ges2Properties properties;
   private final Clock clock;
 
   public VisitService(
       VisitorService visitorService,
       VisitRepository visitRepository,
       GeofenceService geofenceService,
+      DemoCheckInGate demoCheckInGate,
+      Ges2Properties properties,
       Clock clock) {
     this.visitorService = visitorService;
     this.visitRepository = visitRepository;
     this.geofenceService = geofenceService;
+    this.demoCheckInGate = demoCheckInGate;
+    this.properties = properties;
     this.clock = clock;
   }
 
   @Transactional
   public VisitResponse checkIn(Optional<UUID> cookieVisitorId, CheckInRequest request) {
     Visitor visitor = visitorService.requireVisitor(cookieVisitorId);
-    if (!visitorService.hasGranted(visitor.getId(), ConsentType.PERSONALIZATION)) {
-      throw new ApiException(
-          HttpStatus.FORBIDDEN,
-          "personalization_required",
-          "PERSONALIZATION consent is required to record an observed visit");
-    }
+    requirePersonalization(visitor);
 
     boolean voluntary = Boolean.TRUE.equals(request != null ? request.voluntary() : null);
     boolean hasGeo =
@@ -79,8 +84,9 @@ public class VisitService {
             "GEOLOCATION consent is required for a geofence check-in. Deny does not block the app — use voluntary check-in instead.");
       }
       // Coordinates exist only for this verdict; never log or persist them.
-      presence = geofenceService.evaluate(
-          request.latitude(), request.longitude(), request.accuracyMeters());
+      presence =
+          geofenceService.evaluate(
+              request.latitude(), request.longitude(), request.accuracyMeters());
       switch (presence) {
         case PROBABLE_INSIDE -> {
           incoming = VisitEvidence.PROBABLE_PRESENCE;
@@ -108,52 +114,46 @@ public class VisitService {
           "Укажите voluntary=true или координаты latitude/longitude/accuracyMeters");
     }
 
-    Instant now = clock.instant();
-    LocalDate visitDate = LocalDate.now(clock.withZone(MOSCOW));
-    Optional<Visit> existing = visitRepository.findByVisitorIdAndVisitDate(visitor.getId(), visitDate);
+    return persistObservedVisit(visitor, incoming, presence.name(), message, request);
+  }
 
-    if (existing.isPresent()) {
-      Visit visit = existing.get();
-      boolean raised = raiseEvidence(visit, incoming);
-      maybeBindPurpose(visit, request);
-      visitRepository.save(visit);
-      String detail =
-          raised
-              ? message + " Визит на сегодня уже есть; доказательность повышена."
-              : message + " Визит на сегодня уже есть; повторная отметка не увеличила счётчик.";
-      return VisitResponse.from(visit, false, presence.name(), detail);
+  /**
+   * Jury demo check-in: virtual coords from server geofence center (never client GPS). Evidence is
+   * {@link VisitEvidence#DEMO_SIMULATED} — not real presence. Requires demo profile + flag.
+   */
+  @Transactional
+  public VisitResponse demoCheckIn(Optional<UUID> cookieVisitorId, CheckInRequest request) {
+    if (!demoCheckInGate.isAvailable()) {
+      throw new ApiException(
+          HttpStatus.FORBIDDEN,
+          "demo_checkin_unavailable",
+          "Demo check-in is disabled (requires Spring profile demo and GES2_DEMO_CHECKIN_ENABLED=true)");
     }
 
-    Visit visit = new Visit(UUID.randomUUID(), visitor.getId(), visitDate, now, incoming);
-    maybeBindPurpose(visit, request);
-    try {
-      visitRepository.saveAndFlush(visit);
-      return VisitResponse.from(visit, true, presence.name(), message);
-    } catch (DataIntegrityViolationException ex) {
-      Visit raced =
-          visitRepository
-              .findByVisitorIdAndVisitDate(visitor.getId(), visitDate)
-              .orElseThrow(
-                  () ->
-                      new ApiException(
-                          HttpStatus.CONFLICT, "visit_conflict", "Конфликт одновременной записи визита"));
-      raiseEvidence(raced, incoming);
-      maybeBindPurpose(raced, request);
-      visitRepository.save(raced);
-      return VisitResponse.from(
-          raced, false, presence.name(), message + " Одновременные отметки сошлись в один визит.");
+    Visitor visitor = visitorService.requireVisitor(cookieVisitorId);
+    requirePersonalization(visitor);
+
+    // Virtual coords from server config only — never accept or store client lat/lon on this path.
+    double lat = properties.getGeofence().getCenterLat();
+    double lon = properties.getGeofence().getCenterLon();
+    PresenceVerdict presence = geofenceService.evaluate(lat, lon, DEMO_ACCURACY_METERS);
+    if (presence != PresenceVerdict.PROBABLE_INSIDE) {
+      throw new ApiException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          "demo_geofence_misconfigured",
+          "Demo geofence center/accuracy does not evaluate as inside — check server config");
     }
+
+    String message =
+        "Демо-симуляция посещения ГЭС-2 (DEMO_SIMULATED). Это не реальное присутствие и не повышает уверенность в физическом визите.";
+    return persistObservedVisit(
+        visitor, VisitEvidence.DEMO_SIMULATED, "DEMO_SIMULATED", message, request);
   }
 
   @Transactional
   public VisitResponse checkOut(Optional<UUID> cookieVisitorId, CheckOutRequest request) {
     Visitor visitor = visitorService.requireVisitor(cookieVisitorId);
-    if (!visitorService.hasGranted(visitor.getId(), ConsentType.PERSONALIZATION)) {
-      throw new ApiException(
-          HttpStatus.FORBIDDEN,
-          "personalization_required",
-          "PERSONALIZATION consent is required to check out");
-    }
+    requirePersonalization(visitor);
 
     LocalDate visitDate = LocalDate.now(clock.withZone(MOSCOW));
     Visit visit =
@@ -175,7 +175,8 @@ public class VisitService {
     Long durationSeconds = null;
     String durationNote = null;
     if (visit.getStartedAt() != null && visit.getEndedAt() != null) {
-      durationSeconds = Math.max(0, visit.getEndedAt().getEpochSecond() - visit.getStartedAt().getEpochSecond());
+      durationSeconds =
+          Math.max(0, visit.getEndedAt().getEpochSecond() - visit.getStartedAt().getEpochSecond());
       durationNote = DURATION_NOTE;
     }
 
@@ -183,8 +184,7 @@ public class VisitService {
         request != null && Boolean.TRUE.equals(request.voluntary())
             ? "Добровольный уход отмечен."
             : "Уход отмечен.";
-    return VisitResponse.from(
-        visit, false, "CHECK_OUT", mode, durationSeconds, durationNote);
+    return VisitResponse.from(visit, false, "CHECK_OUT", mode, durationSeconds, durationNote);
   }
 
   /**
@@ -206,11 +206,63 @@ public class VisitService {
       return visitRepository.saveAndFlush(visit);
     } catch (DataIntegrityViolationException ex) {
       Visit raced =
-          visitRepository
-              .findByVisitorIdAndVisitDate(visitorId, visitDate)
-              .orElseThrow();
+          visitRepository.findByVisitorIdAndVisitDate(visitorId, visitDate).orElseThrow();
       raiseEvidence(raced, VisitEvidence.TICKET_VALIDATED);
       return visitRepository.save(raced);
+    }
+  }
+
+  private void requirePersonalization(Visitor visitor) {
+    if (!visitorService.hasGranted(visitor.getId(), ConsentType.PERSONALIZATION)) {
+      throw new ApiException(
+          HttpStatus.FORBIDDEN,
+          "personalization_required",
+          "PERSONALIZATION consent is required to record an observed visit");
+    }
+  }
+
+  private VisitResponse persistObservedVisit(
+      Visitor visitor,
+      VisitEvidence incoming,
+      String presence,
+      String message,
+      CheckInRequest request) {
+    Instant now = clock.instant();
+    LocalDate visitDate = LocalDate.now(clock.withZone(MOSCOW));
+    Optional<Visit> existing = visitRepository.findByVisitorIdAndVisitDate(visitor.getId(), visitDate);
+
+    if (existing.isPresent()) {
+      Visit visit = existing.get();
+      boolean raised = raiseEvidence(visit, incoming);
+      maybeBindPurpose(visit, request);
+      visitRepository.save(visit);
+      String detail =
+          raised
+              ? message + " Визит на сегодня уже есть; доказательность повышена."
+              : message + " Визит на сегодня уже есть; повторная отметка не увеличила счётчик.";
+      return VisitResponse.from(visit, false, presence, detail);
+    }
+
+    Visit visit = new Visit(UUID.randomUUID(), visitor.getId(), visitDate, now, incoming);
+    maybeBindPurpose(visit, request);
+    try {
+      visitRepository.saveAndFlush(visit);
+      return VisitResponse.from(visit, true, presence, message);
+    } catch (DataIntegrityViolationException ex) {
+      Visit raced =
+          visitRepository
+              .findByVisitorIdAndVisitDate(visitor.getId(), visitDate)
+              .orElseThrow(
+                  () ->
+                      new ApiException(
+                          HttpStatus.CONFLICT,
+                          "visit_conflict",
+                          "Конфликт одновременной записи визита"));
+      raiseEvidence(raced, incoming);
+      maybeBindPurpose(raced, request);
+      visitRepository.save(raced);
+      return VisitResponse.from(
+          raced, false, presence, message + " Одновременные отметки сошлись в один визит.");
     }
   }
 

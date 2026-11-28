@@ -56,8 +56,10 @@ export function VisitorHomePage() {
     setGeolocationConsent,
     saveAction,
     checkIn,
+    demoCheckIn,
     checkOut,
     canRecord,
+    demoCheckInEnabled,
     refresh,
   } = useVisitor()
 
@@ -66,6 +68,7 @@ export function VisitorHomePage() {
   const [selectedPurpose, setSelectedPurpose] = useState<SelectedPurpose>(() => loadStoredPurpose())
   const [pendingCheckIn, setPendingCheckIn] = useState<
     | { voluntary: true }
+    | { demo: true }
     | { latitude: number; longitude: number; accuracyMeters: number }
     | null
   >(null)
@@ -145,11 +148,15 @@ export function VisitorHomePage() {
   async function completeCheckIn(
     body:
       | { voluntary: true }
+      | { demo: true }
       | { latitude: number; longitude: number; accuracyMeters: number },
   ) {
-    const result = await checkIn({ ...body, ...purposePayload() })
+    const result =
+      'demo' in body
+        ? await demoCheckIn({ ...purposePayload() })
+        : await checkIn({ ...body, ...purposePayload() })
     if (!result) {
-      if (!('voluntary' in body)) {
+      if (!('voluntary' in body) && !('demo' in body)) {
         setGeoOffer('offer-voluntary')
         setGeoHint(
           'Геопроверка не подтвердила присутствие (неточно / вне радиуса / отказ API). Координаты не сохраняются. Можно отметить визит добровольно.',
@@ -167,12 +174,17 @@ export function VisitorHomePage() {
   function beginCheckIn(
     body:
       | { voluntary: true }
+      | { demo: true }
       | { latitude: number; longitude: number; accuracyMeters: number },
   ) {
     if (selectedPurpose == null) {
       setPendingCheckIn(body)
       setGeoOffer('confirm-purpose')
-      setGeoHint('Выберите цель визита или «Не хочу указывать», затем подтвердите отметку.')
+      setGeoHint(
+        'demo' in body
+          ? 'Выберите цель (или «Не хочу указывать») и подтвердите демо-симуляцию.'
+          : 'Выберите цель визита или «Не хочу указывать», затем подтвердите отметку.',
+      )
       return
     }
     void completeCheckIn(body)
@@ -368,6 +380,22 @@ export function VisitorHomePage() {
             Наблюдаемых визитов в профиле: <strong>{stats.visits}</strong>
           </p>
         ) : null}
+        {demoCheckInEnabled ? (
+          <div className="panel demo-sim-panel">
+            <p className="demo-banner">Демо-режим симуляции — не реальное присутствие в ГЭС-2.</p>
+            <p className="muted">
+              Вы можете попробовать сценарий посещения, даже если сейчас находитесь вне ГЭС-2.
+            </p>
+            <button
+              type="button"
+              className="btn"
+              disabled={saving || !canRecord}
+              onClick={() => beginCheckIn({ demo: true })}
+            >
+              Симулировать посещение ГЭС-2
+            </button>
+          </div>
+        ) : null}
         <div className="actions">
           <button
             type="button"
@@ -454,7 +482,7 @@ export function VisitorHomePage() {
               disabled={saving || selectedPurpose == null}
               onClick={() => void completeCheckIn(pendingCheckIn)}
             >
-              Подтвердить отметку
+              {'demo' in pendingCheckIn ? 'Подтвердить демо-симуляцию' : 'Подтвердить отметку'}
             </button>
           </div>
         ) : null}
