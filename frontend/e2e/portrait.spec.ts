@@ -17,10 +17,12 @@ test.describe('Portrait SVG evolution', () => {
     const log: Array<Record<string, unknown>> = []
 
     await page.goto('/app')
+    await page.getByRole('button', { name: 'Создать мой портрет' }).or(page.getByText('Профиль активен')).first().waitFor({ timeout: 45_000 })
     const guest = await savePortraitSnapshot(page, 'portrait-evolution', '00-guest')
     log.push({ step: 'guest', signature: guest.signature.slice(0, 120) })
 
     await activatePortraitIfNeeded(page)
+    await expect(page.getByText('Профиль активен')).toBeVisible()
     await page.waitForTimeout(800)
     const activated = await savePortraitSnapshot(page, 'portrait-evolution', '01-activated')
     log.push({
@@ -28,8 +30,13 @@ test.describe('Portrait SVG evolution', () => {
       ...svgChangedBeyondCounters(guest.svg, activated.svg, guest.signature, activated.signature),
     })
 
+    const purposeResp = page.waitForResponse(
+      (r) => r.url().includes('/api/activities') && r.request().method() === 'POST',
+      { timeout: 30_000 },
+    )
     await page.getByRole('button', { name: 'Искусство' }).first().click()
-    await page.waitForTimeout(1200)
+    await purposeResp
+    await page.waitForTimeout(1500)
     const purpose = await savePortraitSnapshot(page, 'portrait-evolution', '02-purpose-art')
     const purposeDelta = svgChangedBeyondCounters(
       activated.svg,
@@ -55,15 +62,24 @@ test.describe('Portrait SVG evolution', () => {
     log.push({ step: 'route', ...routeDelta })
     expect(routeDelta.structureChanged, 'ROUTE_SELECTED should change portrait structure').toBeTruthy()
 
-    // Favorite via first catalog event
+    // Favorite via event detail (listing has many identical buttons)
     await page.goto('/app/events')
-    await page.locator('a[href*="/app/events/"]').first().click()
-    await page.getByRole('button', { name: /В избранное|Убрать из избранного/ }).waitFor()
-    if (await page.getByRole('button', { name: 'В избранное' }).isVisible().catch(() => false)) {
-      await page.getByRole('button', { name: 'В избранное' }).click()
-      await page.waitForTimeout(1000)
+    await page.locator('a[href^="/app/events/"]').first().click()
+    await expect(page).toHaveURL(/\/app\/events\/[^/]+/)
+    const favBtn = page.getByRole('button', { name: 'В избранное' })
+    if (await favBtn.isVisible().catch(() => false)) {
+      const favResp = page.waitForResponse(
+        (r) => r.url().includes('/api/activities') && r.request().method() === 'POST',
+        { timeout: 30_000 },
+      )
+      await favBtn.click()
+      await favResp
+      await expect(page.getByRole('button', { name: 'Убрать из избранного' })).toBeVisible({
+        timeout: 20_000,
+      })
     }
     await page.goto('/app')
+    await page.getByText('Профиль активен').waitFor()
     await page.waitForTimeout(1000)
     const fav = await savePortraitSnapshot(page, 'portrait-evolution', '04-favorite')
     const favDelta = svgChangedBeyondCounters(route.svg, fav.svg, route.signature, fav.signature)
@@ -72,9 +88,8 @@ test.describe('Portrait SVG evolution', () => {
     // Reload stability: same structure after reload
     const beforeReload = await portraitStructureSignature(page)
     await page.reload()
-    await page.getByText(/Профиль активен|Ваш персональный портрет/i).first().waitFor({
-      timeout: 30_000,
-    })
+    // Prefer visible status text — SVG <title> matches getByText but stays hidden
+    await page.getByText('Профиль активен').waitFor({ state: 'visible', timeout: 45_000 })
     await page.waitForTimeout(800)
     const afterReload = await serializePortraitSvg(page)
     const afterReloadSig = await portraitStructureSignature(page)

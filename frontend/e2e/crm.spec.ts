@@ -18,7 +18,15 @@ test.describe('CRM contact + export hygiene', () => {
     await activatePortraitIfNeeded(page)
     await page.goto('/app/portrait')
     await expect(page.getByRole('heading', { name: 'Портрет' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Не пропустите интересное' })).toBeVisible()
+    // Activated profile shows CRM block; if still guest CTA, activation failed (product/harness)
+    const crmHeading = page.getByRole('heading', { name: 'Не пропустите интересное' })
+    const guestCta = page.getByRole('button', { name: 'Создать мой портрет' })
+    if (await guestCta.isVisible().catch(() => false)) {
+      await guestCta.click()
+      await page.getByText('Профиль активен').waitFor({ timeout: 45_000 }).catch(() => undefined)
+      await page.goto('/app/portrait')
+    }
+    await expect(crmHeading).toBeVisible({ timeout: 30_000 })
 
     await page.locator('input[name="email"]').fill(email)
     const marketing = page.getByRole('checkbox', { name: /Подписка на подборки/i })

@@ -39,9 +39,9 @@ test.describe('Marketer dashboard', () => {
     await page.getByRole('button', { name: 'Войти' }).click()
 
     await expect(page.getByRole('heading', { name: 'KPI' })).toBeVisible({ timeout: 45_000 })
-    await expect(page.getByText('Сырые входы счётчика')).toBeVisible()
-    await expect(page.getByText('Наблюдаемые визиты')).toBeVisible()
-    await expect(page.getByText('Уник. профили')).toBeVisible()
+    await expect(page.locator('.kpi-label', { hasText: 'Сырые входы счётчика' })).toBeVisible()
+    await expect(page.locator('.kpi-label', { hasText: 'Наблюдаемые визиты' })).toBeVisible()
+    await expect(page.locator('.kpi-label', { hasText: 'Уник. профили' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Цели / UNKNOWN' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Рекомендации (top-3)' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Качество данных' })).toBeVisible()

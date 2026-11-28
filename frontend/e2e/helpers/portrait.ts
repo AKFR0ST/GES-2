@@ -8,7 +8,6 @@ export async function serializePortraitSvg(page: Page): Promise<string> {
   await svg.waitFor({ state: 'visible', timeout: 20_000 })
   return svg.evaluate((node) => {
     const clone = node.cloneNode(true) as SVGElement
-    // Drop animation-only classes that change without structure
     clone.querySelectorAll('.portrait-el-enter').forEach((el) => {
       el.classList.remove('portrait-el-enter')
     })
@@ -25,7 +24,22 @@ export async function portraitStructureSignature(page: Page): Promise<string> {
     node.querySelectorAll('[id]').forEach((el) => {
       const id = el.getAttribute('id') ?? ''
       const tag = el.tagName.toLowerCase()
-      const attrs = ['x', 'y', 'width', 'height', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'd', 'opacity', 'stroke-width']
+      const attrs = [
+        'x',
+        'y',
+        'width',
+        'height',
+        'x1',
+        'y1',
+        'x2',
+        'y2',
+        'cx',
+        'cy',
+        'r',
+        'd',
+        'opacity',
+        'stroke-width',
+      ]
         .map((a) => {
           const v = el.getAttribute(a)
           return v != null ? `${a}=${v}` : null
@@ -87,12 +101,38 @@ export async function savePortraitSnapshot(
   return { png: pngPath, svg, signature }
 }
 
-export async function activatePortraitIfNeeded(page: Page): Promise<void> {
+/** Wait until visitor bootstrap finished (guest CTA or activated profile). */
+export async function waitForVisitorReady(page: Page): Promise<'guest' | 'activated'> {
   const create = page.getByRole('button', { name: 'Создать мой портрет' })
-  if (await create.isVisible().catch(() => false)) {
-    await create.click()
-    await page.getByText(/Профиль активен|Персональный портрет/i).first().waitFor({
-      timeout: 30_000,
-    })
+  const active = page.getByText('Профиль активен')
+  await Promise.race([
+    create.waitFor({ state: 'visible', timeout: 45_000 }),
+    active.waitFor({ state: 'visible', timeout: 45_000 }),
+  ])
+  if (await active.isVisible().catch(() => false)) return 'activated'
+  return 'guest'
+}
+
+/**
+ * Create cookie portrait if needed. Waits for profile load first
+ * (avoids racing "Загрузка профиля…" before the CTA appears).
+ */
+export async function activatePortraitIfNeeded(page: Page): Promise<void> {
+  const state = await waitForVisitorReady(page)
+  if (state === 'activated') return
+
+  const create = page.getByRole('button', { name: 'Создать мой портрет' }).first()
+  const responsePromise = page.waitForResponse(
+    (res) =>
+      res.url().includes('/api/visitor') &&
+      res.request().method() === 'POST' &&
+      res.status() < 500,
+    { timeout: 45_000 },
+  )
+  await create.click()
+  const res = await responsePromise
+  if (!res.ok()) {
+    throw new Error(`Portrait activate failed: HTTP ${res.status()}`)
   }
+  await page.getByText('Профиль активен').waitFor({ state: 'visible', timeout: 45_000 })
 }

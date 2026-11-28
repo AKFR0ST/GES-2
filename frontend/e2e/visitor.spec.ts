@@ -57,7 +57,7 @@ test.describe('Visitor flows (/app)', () => {
     await routeBtn.click()
     await expect(page.getByText(/Выбран демо-маршрут/i)).toBeVisible({ timeout: 20_000 })
 
-    // Open an event from today or full catalog
+    // Open a single event detail (avoid listing page with many favorite buttons)
     const eventLink = page.locator('section[aria-labelledby="today-heading"] a').first()
     if (await eventLink.count()) {
       await eventLink.click()
@@ -65,13 +65,19 @@ test.describe('Visitor flows (/app)', () => {
       await page.goto('/app/events')
       await page.locator('a[href*="/app/events/"]').first().click()
     }
-    await expect(page.getByRole('button', { name: /В избранное|Убрать из избранного/ })).toBeVisible()
+    await expect(page).toHaveURL(/\/app\/events\/[^/]+/)
     const fav = page.getByRole('button', { name: 'В избранное' })
-    if (await fav.isVisible().catch(() => false)) {
+    const unfav = page.getByRole('button', { name: 'Убрать из избранного' })
+    await expect(fav.or(unfav)).toBeVisible({ timeout: 15_000 })
+    if (await fav.isVisible()) {
+      const favResp = page.waitForResponse(
+        (r) => r.url().includes('/api/activities') && r.request().method() === 'POST',
+        { timeout: 30_000 },
+      )
       await fav.click()
-      await expect(page.getByRole('button', { name: 'Убрать из избранного' })).toBeVisible({
-        timeout: 20_000,
-      })
+      const res = await favResp
+      expect(res.ok(), `favorite activity HTTP ${res.status()}`).toBeTruthy()
+      await expect(unfav).toBeVisible({ timeout: 20_000 })
     }
 
     await page.goto('/app')
