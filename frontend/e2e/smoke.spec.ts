@@ -8,7 +8,7 @@ test.describe('Live smoke (all projects)', () => {
 
     await page.goto('/app')
     await expect(page.getByText('GES-2').first()).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Живой портрет' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Каждый визит оставляет след' })).toBeVisible()
 
     await page.goto('/canvas')
     await expect(page.getByRole('heading', { name: /Живой холст/i })).toBeVisible()

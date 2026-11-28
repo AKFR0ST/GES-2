@@ -1,9 +1,9 @@
 import { NavLink } from 'react-router-dom'
 
+/** Landing / non-app chrome only — no Dashboard (direct /dashboard URL still works). */
 const links = [
   { to: '/app', label: 'Приложение' },
   { to: '/canvas', label: 'Холст' },
-  { to: '/dashboard', label: 'Дашборд' },
 ]
 
 export function VisitorNav() {

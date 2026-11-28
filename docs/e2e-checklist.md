@@ -6,7 +6,7 @@ Mark each row during defense prep. Fix real gaps in code; do not hide failing te
 
 | # | Step | Expected | Status |
 |---|------|----------|--------|
-| 1 | Guest opens `/app` catalog | Events without profile; can browse «Сегодня» | API OK; UI manual after redeploy |
+| 1 | Guest opens `/app` catalog | Events without profile; can browse «Сегодня»; hero CTA in first viewport (360/390/430) | API OK; Stage 11.2 Playwright `hero-cta` |
 | 2 | «Создать мой портрет» | HttpOnly cookie; PERSONALIZATION granted | Covered by integration tests |
 | 3 | Цель / маршрут / favorite | Activity accepted; personal SVG changes (incl. empty categories) | Unit + API |
 | 4 | «Для вас» | Cookie recommendations; guest → general | API tested |

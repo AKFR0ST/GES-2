@@ -24,12 +24,15 @@ test.describe('Responsive smoke', () => {
 
       // Visitor
       await page.goto('/app')
-      await expect(page.getByRole('heading', { name: 'Живой портрет' })).toBeVisible()
-      const nav = page.getByRole('navigation', { name: 'Основные разделы' })
+      await expect(page.getByRole('heading', { name: 'Каждый визит оставляет след' })).toBeVisible()
+      const nav = page.getByRole('navigation', { name: 'Разделы приложения' })
       await expect(nav).toBeVisible()
-      const createBtn = page.getByRole('button', { name: 'Создать мой портрет' })
+      const createBtn = page.getByTestId('hero-primary-cta')
       const box = await createBtn.boundingBox().catch(() => null)
       findings.visitorCreateBtn = box
+      findings.visitorCtaInFirstViewport = box
+        ? box.y >= -1 && box.y + box.height <= vp.height + 1
+        : false
       findings.visitorHorizontalOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 2,
       )
@@ -65,10 +68,13 @@ test.describe('Responsive smoke', () => {
         obs: summarizeObservability(obs),
       })
 
-      // Soft UX: primary CTA should be tappable size on phones
+      // Soft UX: primary CTA fully in first viewport + tappable on phones
       if (vp.width <= 430 && box) {
         expect(box.height, 'primary CTA height').toBeGreaterThanOrEqual(32)
         expect(box.width, 'primary CTA width').toBeGreaterThanOrEqual(120)
+        expect(box.y + box.height, 'primary CTA fully in first viewport').toBeLessThanOrEqual(
+          vp.height + 1,
+        )
       }
     })
   }
