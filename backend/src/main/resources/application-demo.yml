@@ -16,6 +16,7 @@ ges2:
     artificial-data: true
     demo-small-group-threshold: 1
     small-group-threshold: 5
+  # demo-checkin.enabled still defaults false — set GES2_DEMO_CHECKIN_ENABLED=true for jury phones.
   analytics:
     demo-goals: true
 

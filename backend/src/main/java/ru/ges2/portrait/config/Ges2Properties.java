@@ -10,6 +10,7 @@ public class Ges2Properties {
   private final Seed seed = new Seed();
   private final Canvas canvas = new Canvas();
   private final Geofence geofence = new Geofence();
+  private final DemoCheckin demoCheckin = new DemoCheckin();
   private final ImportConfig importConfig = new ImportConfig();
   private final Analytics analytics = new Analytics();
   private final GigaChat gigaChat = new GigaChat();
@@ -32,6 +33,10 @@ public class Ges2Properties {
 
   public Geofence getGeofence() {
     return geofence;
+  }
+
+  public DemoCheckin getDemoCheckin() {
+    return demoCheckin;
   }
 
   public ImportConfig getImportConfig() {
@@ -205,6 +210,23 @@ public class Ges2Properties {
 
     public int activeThreshold() {
       return artificialData ? demoSmallGroupThreshold : smallGroupThreshold;
+    }
+  }
+
+  /**
+   * Jury demo check-in (virtual presence). Allowed only when the {@code demo} Spring profile is
+   * active <em>and</em> this flag is true. Never enable via frontend alone.
+   */
+  public static class DemoCheckin {
+    /** Env: {@code GES2_DEMO_CHECKIN_ENABLED}. Default off. */
+    private boolean enabled = false;
+
+    public boolean isEnabled() {
+      return enabled;
+    }
+
+    public void setEnabled(boolean enabled) {
+      this.enabled = enabled;
     }
   }
 

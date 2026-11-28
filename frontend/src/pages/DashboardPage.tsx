@@ -135,7 +135,12 @@ export function DashboardPage() {
       {
         label: 'Наблюдаемые визиты',
         value: String(d.observedVisits),
-        hint: '1 профиль × день МСК',
+        hint: '1 профиль × день МСК (без DEMO_SIMULATED)',
+      },
+      {
+        label: 'Демо-симуляции',
+        value: String(d.demoSimulatedVisits ?? 0),
+        hint: 'DEMO_SIMULATED ≠ физ. присутствие',
       },
       {
         label: 'Уник. профили',

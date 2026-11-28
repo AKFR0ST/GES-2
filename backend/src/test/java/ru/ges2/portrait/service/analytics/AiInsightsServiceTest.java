@@ -73,7 +73,7 @@ class AiInsightsServiceTest {
         "2026-11-27",
         "Europe/Moscow",
         new CounterMetrics(10L, null, null, null, null, false, false, "raw only", false),
-        new DigitalVisitMetrics(3, 2, 0.0, Map.of("SELF_REPORTED", 3L), "note"),
+        new DigitalVisitMetrics(3, 2, 0.0, Map.of("SELF_REPORTED", 3L), 0L, "note"),
         new UniquePhysicalVisitors(null, null, "UNAVAILABLE", "no frequency"),
         new DigitalCoverage(null, "UNAVAILABLE", false, "no denom"),
         new GoalMetrics(Map.of("UNKNOWN", 3L), 0, 3, null, true, "demo"),

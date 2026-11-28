@@ -209,6 +209,29 @@ export async function checkInVisit(body: {
   return parseJson(response)
 }
 
+/** Jury demo simulation — no GPS; server capability must be on. */
+export async function demoCheckInVisit(body: {
+  confirmPurpose?: boolean
+  purpose?: string
+}): Promise<VisitCheckResult> {
+  const response = await fetch('/api/visits/demo-check-in', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  return parseJson(response)
+}
+
+export type PublicCapabilities = {
+  demoCheckInEnabled: boolean
+}
+
+export async function getCapabilities(): Promise<PublicCapabilities> {
+  const response = await fetch('/api/capabilities', { credentials: 'include' })
+  return parseJson(response)
+}
+
 export async function checkOutVisit(voluntary = true): Promise<VisitCheckResult> {
   const response = await fetch('/api/visits/check-out', {
     method: 'POST',

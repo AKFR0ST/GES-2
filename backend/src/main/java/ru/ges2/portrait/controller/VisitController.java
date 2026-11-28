@@ -39,6 +39,22 @@ public class VisitController {
     return ResponseEntity.status(body.created() ? HttpStatus.CREATED : HttpStatus.OK).body(body);
   }
 
+  /**
+   * Jury demo presence simulation. No client coordinates; gated by demo profile + server flag.
+   * Same-origin protected like other visit mutations.
+   */
+  @PostMapping("/demo-check-in")
+  public ResponseEntity<VisitResponse> demoCheckIn(
+      @RequestBody(required = false) CheckInRequest request, HttpServletRequest httpRequest) {
+    Optional<UUID> visitorId = cookieService.readVisitorId(httpRequest);
+    CheckInRequest bodyReq =
+        request == null
+            ? new CheckInRequest(null, null, null, null, null, null)
+            : request;
+    VisitResponse body = visitService.demoCheckIn(visitorId, bodyReq);
+    return ResponseEntity.status(body.created() ? HttpStatus.CREATED : HttpStatus.OK).body(body);
+  }
+
   @PostMapping("/check-out")
   public ResponseEntity<VisitResponse> checkOut(
       @RequestBody(required = false) CheckOutRequest request, HttpServletRequest httpRequest) {

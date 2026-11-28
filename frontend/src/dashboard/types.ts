@@ -11,10 +11,13 @@ export type CounterMetrics = {
 }
 
 export type DigitalVisitMetrics = {
+  /** Excludes DEMO_SIMULATED (operational / real-presence KPIs). */
   observedVisits: number
   uniqueObservedProfiles: number
   repeatProfilesShare: number | null
   evidenceBreakdown: Record<string, number>
+  /** Jury simulations — not physical presence. */
+  demoSimulatedVisits: number
   note: string
 }
 

@@ -12,8 +12,9 @@ Mark each row during defense prep. Fix real gaps in code; do not hide failing te
 | 4 | «Для вас» | Cookie recommendations; guest → general | API tested |
 | 5 | `/canvas` on another device | Aggregates update on revision poll; no visitorId/email | API tested; UI manual |
 | 6 | Check-in + purpose ART | Visit purpose ART; coords never stored | API tested |
+| 6b | Demo check-in (no GPS) | `DEMO_SIMULATED`; capability on; labeled demo | Stage 11.1 API + Playwright |
 | 7 | Same-day re-check-in | No extra visit; purpose can refine | API tested |
-| 8 | Dashboard after check-in | Observed visit for Moscow today + goal | API tested |
+| 8 | Dashboard after check-in | Observed visit for Moscow today + goal; demoSimulated separate | API tested |
 | 9 | Import sensors/tickets | KPIs update; overlap rejected; re-import idempotent | Unit + prior integration |
 | 10 | Segments + marketer recommendations | Goals/UNKNOWN; top-3; marketer Basic unchanged | Prior + Stage 9 |
 | 11 | Contact + CRM CSV | Only consenting emails; revoke removes next export | API contact + prior CRM |
@@ -25,6 +26,7 @@ Mark each row during defense prep. Fix real gaps in code; do not hide failing te
 |---|------|----------|--------|
 | A | Reload `/app` | Cookie session restored | Prior |
 | B | Geo deny / no HTTPS | Voluntary «Отметить посещение»; no crash | Code path present; device manual |
+| B2 | Demo check-in flag off / non-demo | 403; button hidden via capabilities | Stage 11.1 API |
 | C | No LLM / GigaChat off | Template insights; app works | Prior |
 | D | Temporary network loss | Canvas keeps last frame + error status | Prior FE |
 | E | Two browsers | Separate cookies; different «Для вас»; canvas shared | API separate cookies; UI manual |

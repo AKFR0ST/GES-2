@@ -24,12 +24,15 @@ All marketer KPIs come from PostgreSQL aggregates for a Moscow calendar period (
 
 | Field | Definition |
 |-------|------------|
-| Observed visits | Rows in `visits` with `visit_date` in period |
-| Unique observed profiles | `COUNT(DISTINCT visitor_id)` |
-| Repeat profiles share | Profiles with ≥2 distinct visit dates in period / unique profiles |
-| Evidence breakdown | Counts by `SELF_REPORTED` / `PROBABLE_PRESENCE` / `TICKET_VALIDATED` |
+| Observed visits | Rows in `visits` with `visit_date` in period **excluding** `DEMO_SIMULATED` (real operational KPI) |
+| Demo simulated visits | Rows with evidence `DEMO_SIMULATED` — jury simulation only; separate field `demoSimulatedVisits` |
+| Unique observed profiles | `COUNT(DISTINCT visitor_id)` among non-demo observed visits |
+| Repeat profiles share | Profiles with ≥2 distinct visit dates in period / unique profiles (non-demo only) |
+| Evidence breakdown | Counts by `DEMO_SIMULATED` / `SELF_REPORTED` / `PROBABLE_PRESENCE` / `TICKET_VALIDATED` |
 
 **Rule:** one profile × one Moscow calendar date = **one** observed visit. Same-day repeats only raise evidence, never the visit count. Under-counts same-day physical re-entries.
+
+**`DEMO_SIMULATED` honesty:** server-gated jury check-in (`demo` profile + `GES2_DEMO_CHECKIN_ENABLED`). Never counted as real physical presence; never raises real-presence confidence; does not inflate coverage / unique physical / segment operational KPIs. Say DEMO aloud.
 
 ## Unique physical visitors
 

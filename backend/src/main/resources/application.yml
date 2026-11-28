@@ -63,6 +63,9 @@ ges2:
     center-lat: ${GES2_GEOFENCE_LAT:55.7427}
     center-lon: ${GES2_GEOFENCE_LON:37.6114}
     radius-meters: ${GES2_GEOFENCE_RADIUS_M:180}
+  demo-checkin:
+    # Jury simulation: requires Spring profile `demo` AND this flag. Default off.
+    enabled: ${GES2_DEMO_CHECKIN_ENABLED:false}
   import-config:
     enabled: ${GES2_IMPORT_ENABLED:true}
     inbox-dir: ${GES2_IMPORT_INBOX:demo-data/inbox}

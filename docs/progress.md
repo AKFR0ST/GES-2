@@ -1,62 +1,48 @@
-# Progress — Stage 9 (bug fixes & UX polish)
+# Progress — Stage 11.1 (demo geolocation check-in)
 
 ## P0 readiness
 
 | Item | Status |
 |------|--------|
-| BUG-01 Purpose bound on check-in | Fixed on `fix/stage-9-ux-polish` |
-| BUG-02 Portrait layered actions | Fixed |
-| BUG-03 Visitor recommendations API + «Для вас» | Fixed |
-| BUG-04 EVENT_ATTENDED weights / category / popular | Fixed |
-| BUG-05 CRM contact UI + `PUT /api/visitor/contact` | Fixed |
-| BUG-06 Canvas saturation mutations | Fixed |
-| UX-01 Visitor RU localization / home order | Fixed |
-| BUG-07 Activity semantic dedupe | Fixed |
-| BUG-08 Counter overlap reject + day attribution | Fixed |
-| FE/BE tests + build | Pass (`./mvnw test` 60; `npm test` 22; `npm run build`) |
-| Docs: stage-9-bug-fixes, metrics, e2e, demo, README | Updated |
-| VPS deploy / merge | **Not done** — awaiting permission |
-
-## P1
-
-| Item | Status |
-|------|--------|
-| Live docker compose smoke | **Blocker in agent VM** — Docker CLI absent |
-| Two real browser profiles E2E | API covered; manual UI pending redeploy |
-| Phone 360/390/430 device check | CSS kept; device not verified here |
+| Config `GES2_DEMO_CHECKIN_ENABLED` + demo profile gate | Done |
+| `GET /api/capabilities` (`demoCheckInEnabled`) | Done |
+| `POST /api/visits/demo-check-in` + `DEMO_SIMULATED` | Done |
+| Analytics separation (real KPIs exclude demo) | Done |
+| Visitor UI «Симулировать посещение ГЭС-2» | Done |
+| Backend + FE tests | See checks below |
+| Docs: README, demo-script, metrics, deployment, env | Done |
+| PR | [#15](https://github.com/AKFR0ST/GES-2/pull/15) — do not merge/deploy without user OK |
+| VPS deploy / merge | **Not done** — awaiting permission (do not deploy) |
 
 ## Done this stage
 
-- Purpose confirm on geo/voluntary check-in; highlight + «Не хочу указывать»
-- Layered portrait generator + action-only tests
-- `GET /api/visitor/recommendations`; marketer path unchanged
-- ActionWeights hierarchy with EVENT_ATTENDED=5; ticket-id attendance dedupe
-- Portrait CRM contact block; atomic contact+consent API
-- Canvas revision mutations at saturation; sensor-only ambient
-- Visitor UI Russian labels; home section order
-- Activity inflation caps; canvas favorite current-state
-- Sensor overlap rejection; canvas day start attribution
-- Regression: `Stage9BugFixesIntegrationTest`, portrait/canvas unit tests
+- Server gate: Spring profile `demo` **and** `ges2.demo-checkin.enabled`
+- Virtual coords from geofence center + ~20 m accuracy via existing `GeofenceService`
+- Evidence `DEMO_SIMULATED` (rank 0) — never raises real-presence confidence
+- Same-day re-sim does not duplicate; purpose confirm supported
+- Cookie visitor only; same-origin mutations; no public DB reset
+- Dashboard KPI «Демо-симуляции»; observed visits exclude DEMO
+- Focused Playwright e2e for demo check-in without GPS permission
 
 ## Run / check commands
 
 ```bash
 cd backend && ./mvnw test
 cd frontend && npm ci && npm test && npm run build
-# after human redeploy only:
-# curl -s https://ges2…/api/health
+# optional e2e (needs running app with demo+flag, or live URL):
+# cd frontend && npx playwright install chromium && E2E_BASE_URL=… npm run test:e2e -- e2e/demo-checkin.spec.ts
 ```
 
 ## Checks actually run (this agent)
 
-- `./mvnw test` — 60 pass
-- `npm test` — 22 pass; `npm run build` — OK
-- `docker compose` — **not run**
+- `./mvnw test` — **68 pass** (0 fail)
+- `npm test` — **22 pass**; `npm run build` — OK
+- Playwright demo-checkin — added; live run skipped (capability off on current VPS until authorized deploy)
 - Live VPS — **not touched** (no deploy)
 
 ## Limits
 
-- Prototype; demo ≠ live GES-2
-- Purpose without check-in ≠ observed visit
-- Email unverified; no mail send
-- Catalog has no `endsAt` — recommendations use `startsAt >= now`
+- Demo check-in off by default even on `demo` profile until flag set
+- Canvas reacts via activities (purpose/etc.); visit alone does not rewrite aggregates
+- `DEMO_SIMULATED` still increments personal `stats.visits` (portrait) — labeled demo
+- Stage 10 full Playwright harness remains on separate PR; this stage adds focused demo e2e
