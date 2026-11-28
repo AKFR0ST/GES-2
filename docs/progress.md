@@ -1,35 +1,31 @@
-# Progress — Stage 11.6 (final regression & Playwright)
+# Progress — Stage 12 (product simplification)
 
 ## P0 readiness
 
 | Item | Status |
 |------|--------|
-| BUG-09 visitor recommendations interest transfer + pad | Done |
-| BUG-12 concurrent PG transaction recovery | Done (Testcontainers IT) |
-| BUG-15 CRM form hydrate / dirty / clear / revoke | Done |
-| Geolocation 500m alternate path + stale GPS | Done |
-| Playwright harden + defense dual-context | Done |
-| Prior BUG-10/11/13/14 DEF-01/02/03 UX-02 verified | Done (not rewritten) |
-| Local `./mvnw test` + `npm test` + `npm run build` | Done (77 / 37 / OK) |
-| Playwright local demo | 38 pass / 34 skip / 0 fail |
-| QA artifact `GES2-QA-final.zip` | Done (Project store) |
+| Home without personal portrait / routes / «Для вас» / canvas links | Done |
+| Empty white canvas + animation init fix + revoke cache clear | Done |
+| Unified demo/real «Отметить посещение» via capabilities | Done |
+| Header «Демонстрационный режим»; heart favorites; lean Portrait | Done |
+| Contact form removed from visitor UI (backend kept) | Done |
+| Playwright + unit tests updated for Stage 12 UI | Done |
+| `./mvnw test` + `npm test` + `npm run build` | Done |
+| Playwright local demo (H2 + Vite) | **32 passed / 38 skipped / 0 failed** (desktop-chromium + mobile-390) |
 | PR | Open — **do not merge** |
 | VPS deploy | **Not done** — await explicit user permission |
-
-## Geo root cause
-
-Accuracy 500m at center → `UNCERTAIN`. UI hid voluntary behind purpose-confirm; Stage 10 saw `voluntaryFallbackShown=false`. Fixed with alternate path + stale-coord expiry.
 
 ## Commands
 
 ```bash
 cd backend && ./mvnw test
 cd frontend && npm ci && npm test && npm run build
-E2E_BASE_URL=http://127.0.0.1:5173 E2E_ADMIN_PASSWORD=… npx playwright test --project=desktop-chromium --project=mobile-390
+E2E_BASE_URL=http://127.0.0.1:5173 E2E_ADMIN_PASSWORD=test-admin-password \
+  npx playwright test --project=desktop-chromium --project=mobile-390
 ```
 
 ## Limits
 
-- No merge / no VPS deploy without explicit user permission (overrides Project auto-deploy for this stage)
-- WebKit deep suite not fully run this pass
+- No merge / no VPS deploy without explicit user permission (Stage 12 forbids auto-merge/deploy)
+- Routes / recommendations / CRM form / cabinet sync = future work (docs only)
 - Playwright geo ≠ real phone GPS

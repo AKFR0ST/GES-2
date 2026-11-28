@@ -4,16 +4,15 @@ import path from 'node:path'
 import { attachObservability, summarizeObservability, writeJsonArtifact } from './helpers/observability'
 import {
   activatePortraitIfNeeded,
-  portraitStructureSignature,
+  goToPortraitTab,
   savePortraitSnapshot,
   svgChangedBeyondCounters,
   waitForPortraitRevision,
 } from './helpers/portrait'
 
 /**
- * Defense E2E: dual context /canvas/live + visitor journey.
+ * Defense E2E: dual context /canvas/live + visitor journey (Stage 12).
  * No real GPS permission — demo check-in only.
- * Runs on desktop-chromium and mobile-390 (390×844).
  */
 async function serializeCanvasSvg(page: import('@playwright/test').Page): Promise<string> {
   const svg = page.locator('.canvas-live svg, .canvas-page svg, .collective-canvas svg, svg').first()
@@ -43,9 +42,7 @@ async function canvasStructureSignature(page: import('@playwright/test').Page): 
 }
 
 test.describe('Defense dual-context journey', () => {
-  test('visitor → portrait → purpose → route → event → favorite → recs → demo visit → canvas', async ({
-    browser,
-  }, testInfo) => {
+  test('visitor → empty portrait → favorite → demo visit → canvas', async ({ browser }, testInfo) => {
     const allowed = new Set(['desktop-chromium', 'mobile-390'])
     test.skip(!allowed.has(testInfo.project.name), 'Desktop + mobile-390 defense path only')
 
@@ -63,7 +60,6 @@ test.describe('Defense dual-context journey', () => {
     const obsV = attachObservability(visitor)
     const obsC = attachObservability(canvas)
 
-    // Canvas live (or /canvas fallback)
     await canvas.goto('/canvas/live')
     const liveHeading = canvas.getByRole('heading', { name: /Живой холст|холст|GES/i })
     if (!(await liveHeading.first().isVisible({ timeout: 8_000 }).catch(() => false))) {
@@ -75,40 +71,46 @@ test.describe('Defense dual-context journey', () => {
     const canvasBeforeSig = await canvasStructureSignature(canvas)
     await canvas.screenshot({ path: path.join(shotRoot, '01-canvas-before.png'), fullPage: true })
 
-    // Visitor journey — no geolocation permission
     await visitor.goto('/app')
+    await expect(visitor.getByRole('heading', { name: 'Для вас' })).toHaveCount(0)
+    await expect(visitor.getByRole('heading', { name: /Маршруты/i })).toHaveCount(0)
     await activatePortraitIfNeeded(visitor)
-    await savePortraitSnapshot(visitor, `defense/${testInfo.project.name}`, '02-portrait-activated')
 
+    await goToPortraitTab(visitor)
+    const emptyPortrait = await savePortraitSnapshot(
+      visitor,
+      `defense/${testInfo.project.name}`,
+      '02-portrait-empty',
+    )
+    expect(
+      emptyPortrait.signature.includes('rect#') ||
+        emptyPortrait.signature.includes('line#') ||
+        emptyPortrait.signature.includes('path#'),
+    ).toBeFalsy()
+
+    await visitor.goto('/app')
     const purposeResp = visitor.waitForResponse(
       (r) => r.url().includes('/api/activities') && r.request().method() === 'POST',
       { timeout: 30_000 },
     )
     await visitor.getByRole('button', { name: 'Искусство' }).first().click()
     await purposeResp
+    await goToPortraitTab(visitor)
     await visitor.waitForTimeout(1000)
     const afterPurpose = await savePortraitSnapshot(
       visitor,
       `defense/${testInfo.project.name}`,
       '03-purpose',
     )
-
-    await visitor.getByRole('button', { name: 'Выбрать маршрут' }).first().click()
-    await visitor.waitForTimeout(1200)
-    const afterRoute = await savePortraitSnapshot(
-      visitor,
-      `defense/${testInfo.project.name}`,
-      '04-route',
-    )
-    const routeDelta = svgChangedBeyondCounters(
+    const purposeDelta = svgChangedBeyondCounters(
+      emptyPortrait.svg,
       afterPurpose.svg,
-      afterRoute.svg,
+      emptyPortrait.signature,
       afterPurpose.signature,
-      afterRoute.signature,
     )
-    expect(routeDelta.structureChanged, 'Route must change portrait composition').toBeTruthy()
+    expect(purposeDelta.structureChanged, 'Purpose must change empty canvas').toBeTruthy()
 
-    const routeRevision = await waitForPortraitRevision(visitor)
+    const purposeRevision = await waitForPortraitRevision(visitor)
     await visitor.goto('/app/events')
     await visitor.locator('a[href^="/app/events/"]').first().click()
     await expect(visitor).toHaveURL(/\/app\/events\/[^/]+/)
@@ -129,64 +131,57 @@ test.describe('Defense dual-context journey', () => {
       await statsResp
     }
 
-    await visitor.goto('/app')
-    await visitor.getByText('Профиль активен', { exact: true }).waitFor({ state: 'attached', timeout: 45_000 })
-    await expect(visitor.locator('svg.portrait-svg [id^="fav-"]').first()).toBeVisible({
-      timeout: 20_000,
-    }).catch(() => undefined)
-    await waitForPortraitRevision(visitor, routeRevision).catch(() => undefined)
+    await goToPortraitTab(visitor)
+    await waitForPortraitRevision(visitor, purposeRevision).catch(() => undefined)
     const afterFav = await savePortraitSnapshot(
       visitor,
       `defense/${testInfo.project.name}`,
       '05-favorite',
     )
     const favDelta = svgChangedBeyondCounters(
-      afterRoute.svg,
+      afterPurpose.svg,
       afterFav.svg,
-      afterRoute.signature,
+      afterPurpose.signature,
       afterFav.signature,
     )
     expect(favDelta.structureChanged, 'Favorite must change portrait composition').toBeTruthy()
 
-    await expect(visitor.getByRole('heading', { name: 'Для вас' })).toBeVisible()
-    await visitor.waitForTimeout(1000)
-    const recItems = await visitor.locator('section[aria-labelledby="foryou-heading"] li').count()
-
-    // Demo visit — no real GPS
-    const demoBtn = visitor.getByRole('button', { name: 'Симулировать посещение ГЭС-2' })
+    // Demo / unified visit — no real GPS
+    await visitor.goto('/app')
+    const caps = await visitor.request.get('/api/capabilities')
+    const capsBody = (await caps.json()) as { demoCheckInEnabled?: boolean }
     let demoUsed = false
-    if (await demoBtn.isVisible().catch(() => false)) {
-      await demoBtn.click()
-      const confirm = visitor.getByRole('button', { name: /Подтвердить демо/i })
+    await visitor.getByTestId('mark-visit-cta').click()
+    if (capsBody.demoCheckInEnabled) {
+      demoUsed = true
+      const confirm = visitor.getByRole('button', { name: 'Подтвердить отметку' })
       if (await confirm.isVisible({ timeout: 3000 }).catch(() => false)) {
         const skip = visitor.getByRole('button', { name: 'Не хочу указывать' })
-        if (await skip.isVisible().catch(() => false)) await skip.click()
+        if (await skip.first().isVisible().catch(() => false)) await skip.first().click()
         await confirm.click()
       }
-      demoUsed = true
-      await visitor.waitForTimeout(2000)
+      await expect(visitor.getByTestId('visit-status')).toContainText(/Посещение отмечено/i, {
+        timeout: 15_000,
+      })
     } else {
-      // Voluntary path without GPS permission
-      await visitor.getByRole('button', { name: 'Я в ГЭС-2' }).click()
       const noGeo = visitor.getByRole('button', { name: 'Без геолокации' })
       if (await noGeo.isVisible({ timeout: 3000 }).catch(() => false)) await noGeo.click()
-      const voluntary = visitor.getByRole('button', { name: /Отметить посещение/ })
-      if (await voluntary.first().isVisible({ timeout: 5000 }).catch(() => false)) {
-        await voluntary.first().click()
+      const voluntary = visitor.getByTestId('voluntary-checkin')
+      if (await voluntary.isVisible({ timeout: 5000 }).catch(() => false)) {
+        await voluntary.click()
         const confirm = visitor.getByRole('button', { name: 'Подтвердить отметку' })
         if (await confirm.isVisible({ timeout: 3000 }).catch(() => false)) {
-          await visitor.getByRole('button', { name: 'Не хочу указывать' }).click()
+          await visitor.getByRole('button', { name: 'Не хочу указывать' }).first().click()
           await confirm.click()
         }
       }
     }
 
-    await visitor.goto('/app/portrait')
-    await expect(visitor.getByRole('heading', { name: 'Портрет' })).toBeVisible()
+    await goToPortraitTab(visitor)
+    await expect(visitor.getByRole('heading', { name: 'Мой портрет' })).toBeVisible()
     await savePortraitSnapshot(visitor, `defense/${testInfo.project.name}`, '06-portrait-after-visit')
 
-    // Poster save (if available)
-    const poster = visitor.getByRole('button', { name: /Постер|Поделиться постером/i }).first()
+    const poster = visitor.getByRole('button', { name: /Сохранить|Поделиться/i }).first()
     let posterClicked = false
     if (await poster.isVisible().catch(() => false)) {
       await poster.click()
@@ -195,7 +190,6 @@ test.describe('Defense dual-context journey', () => {
     }
     await visitor.screenshot({ path: path.join(shotRoot, '07-portrait-page.png'), fullPage: true })
 
-    // Canvas should reflect composition change (not revision alone)
     let canvasChanged = false
     let canvasAfterSig = canvasBeforeSig
     for (let i = 0; i < 12; i++) {
@@ -208,9 +202,10 @@ test.describe('Defense dual-context journey', () => {
     }
     await canvas.screenshot({ path: path.join(shotRoot, '08-canvas-after.png'), fullPage: true })
 
-    // Dashboard gate
     await visitor.goto('/dashboard')
-    await expect(visitor.getByRole('button', { name: 'Войти' }).or(visitor.getByText(/Обзор|KPI|дашборд/i).first())).toBeVisible({
+    await expect(
+      visitor.getByRole('button', { name: 'Войти' }).or(visitor.getByText(/Обзор|KPI|дашборд/i).first()),
+    ).toBeVisible({
       timeout: 30_000,
     })
     await visitor.screenshot({ path: path.join(shotRoot, '09-dashboard.png'), fullPage: true })
@@ -220,8 +215,7 @@ test.describe('Defense dual-context journey', () => {
       viewport: testInfo.project.use?.viewport ?? null,
       noRealGpsPermission: true,
       demoUsed,
-      recItemCount: recItems,
-      portraitRouteChanged: routeDelta.structureChanged,
+      portraitPurposeChanged: purposeDelta.structureChanged,
       portraitFavoriteChanged: favDelta.structureChanged,
       canvasCompositionChanged: canvasChanged,
       canvasBeforeLen: canvasBeforeSvg.length,
@@ -231,9 +225,8 @@ test.describe('Defense dual-context journey', () => {
       obsCanvas: summarizeObservability(obsC),
     })
 
-    expect(routeDelta.structureChanged).toBeTruthy()
+    expect(purposeDelta.structureChanged).toBeTruthy()
     expect(favDelta.structureChanged).toBeTruthy()
-    // Canvas may be privacy-suppressed on tiny samples — record but require attempt
     if (!canvasChanged) {
       testInfo.annotations.push({
         type: 'note',

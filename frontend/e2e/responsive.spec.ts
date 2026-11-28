@@ -24,10 +24,10 @@ test.describe('Responsive smoke', () => {
 
       // Visitor
       await page.goto('/app')
-      await expect(page.getByRole('heading', { name: 'Каждый визит оставляет след' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Сегодня в ГЭС-2' })).toBeVisible()
       const nav = page.getByRole('navigation', { name: 'Разделы приложения' })
       await expect(nav).toBeVisible()
-      const createBtn = page.getByTestId('hero-primary-cta')
+      const createBtn = page.getByTestId('mark-visit-cta')
       const box = await createBtn.boundingBox().catch(() => null)
       findings.visitorCreateBtn = box
       findings.visitorCtaInFirstViewport = box

@@ -76,11 +76,12 @@ describe('portraitGenerator', () => {
     expect(a.structureSignature).not.toEqual(b.structureSignature)
   })
 
-  it('guest portrait is stable and finished-looking', () => {
+  it('guest portrait is stable empty white canvas (Stage 12)', () => {
     const a = generatePortrait(guestPortraitInput())
     const b = generatePortrait(guestPortraitInput())
     expect(a).toEqual(b)
-    expect(a.elements.length).toBeGreaterThanOrEqual(portraitRules.layers.baseElements)
+    expect(a.elements.length).toBe(0)
+    expect(a.background).toBe('#ffffff')
   })
 
   it('createRng is deterministic', () => {
@@ -89,10 +90,21 @@ describe('portraitGenerator', () => {
     expect([a(), a(), a()]).toEqual([b(), b(), b()])
   })
 
-  it('new profile (activated empty) differs from guest seed geometry', () => {
-    const guest = sceneSignature(guestPortraitInput())
-    const personal = sceneSignature(baseInput({ seed: 99_001 }))
-    expect(personal).not.toEqual(guest)
+  it('new profile without activity is also an empty canvas', () => {
+    const guest = generatePortrait(guestPortraitInput())
+    const personal = generatePortrait(baseInput({ seed: 99_001 }))
+    expect(guest.elements.length).toBe(0)
+    expect(personal.elements.length).toBe(0)
+    // Empty scenes share the same empty signature regardless of seed.
+    expect(personal.structureSignature).toEqual(guest.structureSignature)
+  })
+
+  it('first meaningful action creates visible elements from empty canvas', () => {
+    const empty = generatePortrait(baseInput())
+    expect(empty.elements.length).toBe(0)
+    const afterFav = generatePortrait(baseInput({ countsByAction: { EVENT_FAVORITED: 1 } }))
+    expect(afterFav.elements.length).toBeGreaterThan(0)
+    expect(afterFav.structureSignature).not.toEqual(empty.structureSignature)
   })
 
   it('changes SVG scene for purpose with empty countsByCategory', () => {

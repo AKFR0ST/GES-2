@@ -9,12 +9,10 @@ export function FavoritesPage() {
   return (
     <section className="page">
       <h1>Избранное</h1>
-      {!visitor?.activated ? (
+      {!visitor?.activated || !canRecord ? (
         <p>
-          Создайте портрет на <Link to="/app">главной</Link>, чтобы сохранять избранное.
+          Включите персонализацию на <Link to="/app">главной</Link>, чтобы сохранять избранное.
         </p>
-      ) : !canRecord ? (
-        <p>Включите персонализацию, чтобы снова сохранять избранное.</p>
       ) : favoriteEvents.length === 0 ? (
         <p>
           Пока пусто. Добавьте события в <Link to="/app/events">афише</Link>.
@@ -31,7 +29,6 @@ export function FavoritesPage() {
                 void saveAction({
                   type: next ? 'EVENT_FAVORITED' : 'EVENT_UNFAVORITED',
                   targetId: event.id,
-                  successMessage: next ? 'В избранном' : 'Убрано из избранного',
                 })
               }
             />

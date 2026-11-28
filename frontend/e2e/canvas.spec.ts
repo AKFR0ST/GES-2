@@ -70,7 +70,19 @@ test.describe('Dual-context canvas', () => {
     await activatePortraitIfNeeded(visitor)
     await visitor.getByRole('button', { name: 'Искусство' }).first().click()
     await visitor.waitForTimeout(800)
-    await visitor.getByRole('button', { name: 'Выбрать маршрут' }).first().click()
+    const caps = await visitor.request.get('/api/capabilities')
+    const capsBody = (await caps.json()) as { demoCheckInEnabled?: boolean }
+    if (capsBody.demoCheckInEnabled) {
+      await visitor.getByTestId('mark-visit-cta').click()
+      const confirm = visitor.getByRole('button', { name: 'Подтвердить отметку' })
+      if (await confirm.isVisible({ timeout: 3000 }).catch(() => false)) {
+        if (await confirm.isDisabled()) {
+          await visitor.getByRole('button', { name: 'Не хочу указывать' }).first().click()
+        }
+        await confirm.click()
+      }
+      await visitor.waitForTimeout(800)
+    }
     await visitor.goto('/app/events')
     const link = visitor.locator('a[href*="/app/events/"]').first()
     if (await link.count()) {

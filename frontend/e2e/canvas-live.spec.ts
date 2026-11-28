@@ -392,17 +392,15 @@ test.describe('Canvas live dual-context (live VPS when API + route exist)', () =
     await activatePortraitIfNeeded(visitor)
     await visitor.getByRole('button', { name: 'Искусство' }).first().click()
     await visitor.waitForTimeout(500)
-    if (
-      await visitor
-        .getByRole('button', { name: 'Симулировать посещение ГЭС-2' })
-        .isVisible()
-        .catch(() => false)
-    ) {
-      await visitor.getByRole('button', { name: 'Симулировать посещение ГЭС-2' }).click()
-      const confirm = visitor.getByRole('button', {
-        name: /Подтвердить демо-симуляцию|Подтвердить отметку/,
-      })
+    const visitorCaps = await visitor.request.get('/api/capabilities')
+    const capsBody = (await visitorCaps.json()) as { demoCheckInEnabled?: boolean }
+    if (capsBody.demoCheckInEnabled) {
+      await visitor.getByTestId('mark-visit-cta').click()
+      const confirm = visitor.getByRole('button', { name: 'Подтвердить отметку' })
       if (await confirm.isVisible({ timeout: 3000 }).catch(() => false)) {
+        if (await confirm.isDisabled()) {
+          await visitor.getByRole('button', { name: 'Не хочу указывать' }).first().click()
+        }
         await confirm.click()
       }
     }

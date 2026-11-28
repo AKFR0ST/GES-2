@@ -12,6 +12,8 @@ type PosterShareButtonProps = {
   className?: string
   label?: string
   disabled?: boolean
+  /** Called only after a successful share or download — never on cancel/failure. */
+  onSuccess?: () => void
 }
 
 export function PosterShareButton({
@@ -21,6 +23,7 @@ export function PosterShareButton({
   className,
   label = 'Постер PNG',
   disabled,
+  onSuccess,
 }: PosterShareButtonProps) {
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<string | null>(null)
@@ -34,8 +37,10 @@ export function PosterShareButton({
       const result = await shareOrDownloadPng(blob, filename)
       if (result === 'shared') {
         setStatus('Отправлено')
+        onSuccess?.()
       } else if (result === 'downloaded') {
         setStatus('Скачано')
+        onSuccess?.()
       } else {
         setStatus(null)
       }

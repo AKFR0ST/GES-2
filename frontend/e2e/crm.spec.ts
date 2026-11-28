@@ -3,12 +3,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { e2eAdminPassword, e2eAdminUser } from './helpers/env'
 import { attachObservability, summarizeObservability, writeJsonArtifact } from './helpers/observability'
-import { activatePortraitIfNeeded } from './helpers/portrait'
+import { activatePortraitIfNeeded, goToPortraitTab } from './helpers/portrait'
 
 test.describe('CRM contact + export hygiene', () => {
-  test('subscribe e2e email then clear contact; CSV export works without dumping PII to artifacts', async ({
-    page,
-  }, testInfo) => {
+  test('no new contact form; existing contact settings + CSV export', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop-chromium', 'Primary desktop audit')
     const obs = attachObservability(page)
     const runId = `${Date.now().toString(36)}`
@@ -16,29 +14,23 @@ test.describe('CRM contact + export hygiene', () => {
 
     await page.goto('/app')
     await activatePortraitIfNeeded(page)
-    await expect(page.getByRole('link', { name: /Мой портрет|Продолжить портрет/ })).toBeVisible({
-      timeout: 30_000,
-    })
-    await page.goto('/app/portrait')
-    await expect(page.getByRole('heading', { name: 'Портрет' })).toBeVisible()
-    const crmHeading = page.getByRole('heading', { name: 'Не пропустите интересное' })
-    await expect(crmHeading).toBeVisible({ timeout: 30_000 })
+    await goToPortraitTab(page)
+    await expect(page.getByRole('heading', { name: 'Мой портрет' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Не пропустите интересное' })).toHaveCount(0)
+    await expect(page.locator('input[name="email"]')).toHaveCount(0)
 
-    await page.locator('input[name="email"]').fill(email)
-    const marketing = page.getByRole('checkbox', { name: /Подписка на подборки/i })
-    if (!(await marketing.isChecked())) {
-      await marketing.check()
-    }
-    await page.getByRole('button', { name: /Подписаться|Сохранить контакт/ }).click()
-    await expect(page.getByTestId('marketing-consent-status')).toContainText(/включено/i, {
-      timeout: 30_000,
+    // Seed contact via backend (UI form removed in Stage 12)
+    const put = await page.request.put('/api/visitor/contact', {
+      data: { email, marketingConsent: true },
     })
-    await expect(page.getByRole('button', { name: 'Удалить контакт' })).toBeVisible({
-      timeout: 30_000,
-    })
+    expect(put.ok(), `contact PUT HTTP ${put.status()}`).toBeTruthy()
+
+    await page.reload()
+    await expect(page.getByTestId('existing-contact-settings')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByTestId('marketing-consent-status')).toContainText(/включено/i)
+    await expect(page.getByRole('button', { name: 'Удалить контакт' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Отозвать маркетинг' })).toBeVisible()
 
-    // Marketer CSV export (download handled; do not commit contents)
     await page.goto('/dashboard')
     await page.getByLabel('Пользователь').fill(e2eAdminUser())
     await page.getByLabel('Пароль').fill(e2eAdminPassword())
@@ -57,18 +49,17 @@ test.describe('CRM contact + export hygiene', () => {
       await download.saveAs(tmp)
       const raw = fs.readFileSync(tmp, 'utf8')
       csvHadEmail = raw.includes(email)
-      // Only store redacted presence flag — never full CRM dump in report artifacts
       const lines = raw.split(/\r?\n/).filter(Boolean)
       csvRowHint = `rows=${lines.length}; header=${lines[0]?.slice(0, 80) ?? ''}`
       fs.unlinkSync(tmp)
     }
 
-    // Cleanup contact
     await page.goto('/app/portrait')
+    await expect(page.getByRole('heading', { name: 'Мой портрет' })).toBeVisible({ timeout: 30_000 })
     const clearBtn = page.getByRole('button', { name: 'Удалить контакт' })
     if (await clearBtn.isVisible().catch(() => false)) {
       await clearBtn.click()
-      await expect(clearBtn).toHaveCount(0, { timeout: 30_000 })
+      await expect(page.getByTestId('existing-contact-settings')).toHaveCount(0, { timeout: 30_000 })
     }
 
     const shot = path.resolve(process.cwd(), 'qa-results/screenshots/visitor', 'crm-cleaned.png')
@@ -78,6 +69,7 @@ test.describe('CRM contact + export hygiene', () => {
     await writeJsonArtifact('crm-flow.json', {
       emailPattern: 'e2e-<id>@example.invalid',
       emailUsedSuffix: email.split('@')[0],
+      contactFormRemovedFromUi: true,
       downloadReceived: Boolean(download),
       csvContainedTestEmail: csvHadEmail,
       csvRowHint,

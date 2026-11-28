@@ -89,15 +89,18 @@ cd frontend && npm test && npm run build
 ## Features (shipped)
 
 - Anonymous guest catalog; voluntary profile + consents (персонализация / геолокация / подписка)
-- Personal SVG portrait from seed + layered actions (replaceable `portraitRules.ts`)
-- Collective canvas aggregates with small-group suppression; saturation still mutates on revision
-- Observed visits: purpose confirmed at check-in; voluntary / demo geofence / ticket-validated / optional jury `DEMO_SIMULATED`
-- Visitor «Для вас»: `GET /api/visitor/recommendations` (cookie); marketer recommendations unchanged
-- Voluntary CRM contact on portrait: `PUT /api/visitor/contact` (unverified email; no send)
+- Stage 12 simplified visitor home: visit + purpose + today/upcoming (no portrait/routes/recs/canvas links on `/app`)
+- Personal SVG portrait on `/app/portrait` — empty white canvas until first action; Stage 11.3 rules thereafter
+- Collective canvas at `/canvas` and `/canvas/live` (exhibition); not linked from visitor chrome
+- Observed visits: one «Отметить посещение» (real geo or jury `DEMO_SIMULATED` via `GES2_DEMO_CHECKIN_ENABLED`)
+- Recommendations API kept (`GET /api/visitor/recommendations`) — hidden from visitor UI for minimalism; marketer recommendations unchanged
+- CRM contact API kept (`PUT /api/visitor/contact`) — no new subscribe form in visitor UI; existing-contact revoke in Portrait settings
 - Sensor/ticket CSV import (idempotent; same-source overlaps rejected); research calibration JSON
 - Analytics hub, segments, CRM CSV (consent-only); activity inflation caps
 - Optional poster PNG, minimal PWA, optional GigaChat templates/fallback
-- Docs: [docs/stage-9-bug-fixes.md](docs/stage-9-bug-fixes.md), [docs/demo-script.md](docs/demo-script.md), [docs/metrics.md](docs/metrics.md), [docs/e2e-checklist.md](docs/e2e-checklist.md), [docs/progress.md](docs/progress.md)
+- Docs: [docs/stage-12-product-simplification.md](docs/stage-12-product-simplification.md), [docs/demo-script.md](docs/demo-script.md), [docs/e2e-checklist.md](docs/e2e-checklist.md), [docs/progress.md](docs/progress.md)
+
+**Future / not in visitor UI:** building routes, full cabinet + device sync, in-app personal recommendations, expanded CRM capture.
 
 **Not shipped:** achievements; live venue feeds; production hardening certification.
 
@@ -137,7 +140,7 @@ Full guide: **[docs/deployment.md](docs/deployment.md)** (architecture, first bo
 
 ## Vs mockups / design
 
-Portrait and canvas geometry are **temporary monochrome SVG** placeholders. Rules live in `frontend/src/portrait/` and `frontend/src/canvas/` so visuals can be replaced without rewriting the backend. Demo routes in `frontend/src/data/demoRoutes.json` do **not** claim to match the real building plan. Figma/PDF/video are team-owned and not produced by Stage 8.
+Portrait and canvas geometry are **temporary monochrome SVG** placeholders. Rules live in `frontend/src/portrait/` and `frontend/src/canvas/` so visuals can be replaced without rewriting the backend. Building routes (`frontend/src/data/demoRoutes.json`) are future work after a real floor plan — removed from the visitor UI in Stage 12. Figma/PDF/video are team-owned.
 
 ## API map (short)
 

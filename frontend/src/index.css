@@ -1098,3 +1098,86 @@ code {
     max-width: 168px;
   }
 }
+
+/* —— Stage 12 product simplification —— */
+.demo-mode-bar {
+  margin: 0;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--ges2-line);
+  background: var(--ges2-mist);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+
+.home-header {
+  margin: 0 0 0.75rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--ges2-line);
+}
+
+.home-brand {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.visit-block .actions {
+  margin-top: 0.5rem;
+}
+
+.visit-success {
+  margin: 0.35rem 0;
+  font-weight: 600;
+}
+
+.compact-demo-note {
+  font-size: 0.85rem;
+}
+
+.portrait-settings {
+  margin-top: 1.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--ges2-soft-line);
+}
+
+.compact-settings {
+  margin-top: 0.75rem;
+}
+
+.btn-heart {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.4rem;
+  border: 1px solid var(--ges2-line);
+  background: var(--ges2-paper);
+  color: var(--ges2-ink);
+  cursor: pointer;
+}
+
+.btn-heart:active,
+.btn-heart-on {
+  background: #e6e6e6;
+}
+
+.btn-heart:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.heart-icon {
+  display: block;
+}
+
+.portrait-page .lead {
+  margin: 0 0 0.75rem;
+  color: var(--ges2-mute);
+  font-size: 0.95rem;
+}

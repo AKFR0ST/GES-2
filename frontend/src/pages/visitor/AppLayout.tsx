@@ -4,16 +4,15 @@ import { StatusBanner } from '../../components/StatusBanner'
 import { VisitorProvider, useVisitor } from '../../visitor/VisitorContext'
 
 function AppShell() {
-  const { loading, saving, error, flash, clearError } = useVisitor()
+  const { loading, error, clearError, demoCheckInEnabled } = useVisitor()
   return (
     <div className="app-shell">
-      <StatusBanner
-        loading={loading}
-        saving={saving}
-        error={error}
-        flash={flash}
-        onDismissError={clearError}
-      />
+      {demoCheckInEnabled ? (
+        <div className="demo-mode-bar" role="status" data-testid="demo-mode-banner">
+          Демонстрационный режим
+        </div>
+      ) : null}
+      <StatusBanner loading={loading} error={error} onDismissError={clearError} />
       <div className="app-content">
         <Outlet />
       </div>
