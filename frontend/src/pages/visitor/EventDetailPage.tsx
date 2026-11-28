@@ -5,6 +5,7 @@ import {
   CATEGORY_LABELS,
   formatEventDate,
   formatPrice,
+  publicEventTags,
 } from '../../visitor/labels'
 import { useVisitor } from '../../visitor/VisitorContext'
 
@@ -72,9 +73,9 @@ export function EventDetailPage() {
         {formatEventDate(event.startsAt)} · {formatPrice(event.price)} · {event.location}
       </p>
       <p>{event.description}</p>
-      {event.tags.length > 0 ? (
+      {publicEventTags(event.tags).length > 0 ? (
         <p className="event-card-tags">
-          {event.tags.map((tag) => (
+          {publicEventTags(event.tags).map((tag) => (
             <span key={tag} className="tag">
               {tag}
             </span>

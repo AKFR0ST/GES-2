@@ -15,14 +15,28 @@ export default function App() {
   const location = useLocation()
   const canvasMode = location.pathname === '/canvas'
   const dashboardMode = location.pathname === '/dashboard'
+  const visitorApp = location.pathname === '/app' || location.pathname.startsWith('/app/')
 
   return (
     <div
       className={
-        canvasMode ? 'shell canvas-mode' : dashboardMode ? 'shell dashboard-shell' : 'shell'
+        canvasMode
+          ? 'shell canvas-mode'
+          : dashboardMode
+            ? 'shell dashboard-shell'
+            : visitorApp
+              ? 'shell visitor-shell'
+              : 'shell'
       }
     >
-      {canvasMode ? null : (
+      {canvasMode ? null : visitorApp ? (
+        <header className="site-header site-header-compact">
+          <p className="brand">
+            <span className="brand-mark" aria-hidden="true" />
+            GES-2
+          </p>
+        </header>
+      ) : (
         <header className="site-header">
           <p className="brand">GES-2</p>
           <VisitorNav />

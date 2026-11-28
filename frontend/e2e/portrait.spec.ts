@@ -22,7 +22,7 @@ test.describe('Portrait SVG evolution', () => {
     log.push({ step: 'guest', signature: guest.signature.slice(0, 120) })
 
     await activatePortraitIfNeeded(page)
-    await expect(page.getByText('Профиль активен')).toBeVisible()
+    await expect(page.getByText(/Профиль активен/i)).toBeVisible()
     await page.waitForTimeout(800)
     const activated = await savePortraitSnapshot(page, 'portrait-evolution', '01-activated')
     log.push({

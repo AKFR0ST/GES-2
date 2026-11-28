@@ -7,7 +7,6 @@ function AppShell() {
   const { loading, saving, error, flash, clearError } = useVisitor()
   return (
     <div className="app-shell">
-      <AppNav />
       <StatusBanner
         loading={loading}
         saving={saving}
@@ -15,7 +14,10 @@ function AppShell() {
         flash={flash}
         onDismissError={clearError}
       />
-      <Outlet />
+      <div className="app-content">
+        <Outlet />
+      </div>
+      <AppNav />
     </div>
   )
 }

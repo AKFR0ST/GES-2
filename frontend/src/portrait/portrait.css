@@ -4,6 +4,11 @@
   max-width: 360px;
 }
 
+.portrait-compact {
+  max-width: 148px;
+  margin-inline: auto;
+}
+
 .portrait-svg {
   display: block;
   width: 100%;

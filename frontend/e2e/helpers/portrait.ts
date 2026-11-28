@@ -104,12 +104,19 @@ export async function savePortraitSnapshot(
 /** Wait until visitor bootstrap finished (guest CTA or activated profile). */
 export async function waitForVisitorReady(page: Page): Promise<'guest' | 'activated'> {
   const create = page.getByRole('button', { name: 'Создать мой портрет' })
+  const myPortrait = page.getByRole('link', { name: /Мой портрет|Продолжить портрет/ })
   const active = page.getByText('Профиль активен')
   await Promise.race([
     create.waitFor({ state: 'visible', timeout: 45_000 }),
-    active.waitFor({ state: 'visible', timeout: 45_000 }),
+    myPortrait.waitFor({ state: 'visible', timeout: 45_000 }),
+    active.waitFor({ state: 'attached', timeout: 45_000 }),
   ])
-  if (await active.isVisible().catch(() => false)) return 'activated'
+  if (
+    (await active.count()) > 0 ||
+    (await myPortrait.isVisible().catch(() => false))
+  ) {
+    return 'activated'
+  }
   return 'guest'
 }
 
@@ -134,5 +141,10 @@ export async function activatePortraitIfNeeded(page: Page): Promise<void> {
   if (!res.ok()) {
     throw new Error(`Portrait activate failed: HTTP ${res.status()}`)
   }
-  await page.getByText('Профиль активен').waitFor({ state: 'visible', timeout: 45_000 })
+  await Promise.race([
+    page.getByText('Профиль активен').waitFor({ state: 'attached', timeout: 45_000 }),
+    page
+      .getByRole('link', { name: /Мой портрет|Продолжить портрет/ })
+      .waitFor({ state: 'visible', timeout: 45_000 }),
+  ])
 }

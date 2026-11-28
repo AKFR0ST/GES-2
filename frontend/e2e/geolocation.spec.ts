@@ -159,7 +159,7 @@ test.describe('Geolocation check-in (emulated)', () => {
       obs: summarizeObservability(obs),
     })
 
-    await expect(page.getByRole('heading', { name: 'Живой портрет' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Каждый визит оставляет след' })).toBeVisible()
     expect(hintOk || voluntaryOk || noGeoOk, 'Deny path must not crash; offer voluntary/no-geo').toBeTruthy()
     await ctx.close()
   })
@@ -190,7 +190,7 @@ test.describe('Geolocation check-in (emulated)', () => {
       hints: hint.slice(0, 8),
       obs: summarizeObservability(obs),
     })
-    await expect(page.getByRole('heading', { name: 'Живой портрет' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Каждый визит оставляет след' })).toBeVisible()
     await ctx.close()
   })
 })
