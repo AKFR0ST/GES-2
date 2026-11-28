@@ -1,20 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { features } from '../../features'
 import { Portrait } from '../../portrait/Portrait'
 import { generatePortrait } from '../../portrait/portraitGenerator'
 import { PosterShareButton } from '../../poster/PosterShareButton'
 import { moscowTodayIso } from '../../poster/posterMeta'
-import { CATEGORY_LABELS, consentLabel } from '../../visitor/labels'
 import { useVisitor } from '../../visitor/VisitorContext'
 
 export function PortraitPage() {
   const {
     visitor,
-    stats,
     portraitInput,
     saving,
     activate,
+    setPersonalization,
     saveAction,
     canRecord,
     updateContact,
@@ -22,70 +20,46 @@ export function PortraitPage() {
 
   const posterScene = useMemo(() => generatePortrait(portraitInput), [portraitInput])
   const posterDate = moscowTodayIso()
+  const canvasEmpty = posterScene.elements.length === 0
 
-  const [email, setEmail] = useState('')
-  const [marketing, setMarketing] = useState(false)
   const [formHydrated, setFormHydrated] = useState(false)
-  /** When true, background profile refresh must not overwrite in-progress edits. */
-  const [dirty, setDirty] = useState(false)
   const hydratedVisitorIdRef = useRef<string | null>(null)
+
+  const hasContact = Boolean(visitor?.email)
+  const marketingGranted = Boolean(visitor?.consents.MARKETING)
+  const personalizationOn = Boolean(visitor?.consents.PERSONALIZATION)
 
   useEffect(() => {
     if (!visitor?.activated) {
       hydratedVisitorIdRef.current = null
       setFormHydrated(false)
-      setDirty(false)
-      setEmail('')
-      setMarketing(false)
       return
     }
-
     const visitorKey = visitor.id ?? 'activated'
-    const sameVisitor = hydratedVisitorIdRef.current === visitorKey
-    if (!sameVisitor) {
-      // First async profile load (or visitor identity change): init form once.
-      hydratedVisitorIdRef.current = visitorKey
-      setEmail(visitor.email ?? '')
-      setMarketing(Boolean(visitor.consents.MARKETING))
-      setDirty(false)
-      setFormHydrated(true)
-      return
-    }
-
-    if (dirty) {
-      // Keep local edits while a background refresh updates visitor.
-      return
-    }
-
-    setEmail(visitor.email ?? '')
-    setMarketing(Boolean(visitor.consents.MARKETING))
+    hydratedVisitorIdRef.current = visitorKey
     setFormHydrated(true)
-  }, [visitor, dirty])
-
-  async function saveContact(opts?: { revokeMarketing?: boolean }) {
-    const ok = await updateContact({
-      email: email.trim(),
-      marketingConsent: opts?.revokeMarketing ? false : marketing,
-    })
-    if (ok) setDirty(false)
-  }
+  }, [visitor])
 
   async function clearContact() {
-    setEmail('')
-    setMarketing(false)
-    setDirty(false)
     await updateContact({ clearContact: true })
   }
 
-  const hasContact = Boolean(visitor?.email)
-  const marketingGranted = Boolean(visitor?.consents.MARKETING)
+  async function revokeMarketing() {
+    await updateContact({
+      email: visitor?.email ?? undefined,
+      marketingConsent: false,
+    })
+  }
+
+  async function onSharedSuccessfully() {
+    if (!canRecord) return
+    await saveAction({ type: 'PORTRAIT_SHARED', properties: { channel: 'share-or-download' } })
+  }
 
   return (
-    <section className="page">
-      <h1>Портрет</h1>
-      <p className="lead">
-        Чёрно-белая композиция, которая меняется от ваших интересов и визитов.
-      </p>
+    <section className="page portrait-page">
+      <h1>Мой портрет</h1>
+      <p className="lead">Ваши впечатления становятся произведением искусства.</p>
 
       <Portrait
         input={portraitInput}
@@ -96,161 +70,120 @@ export function PortraitPage() {
         }
       />
 
-      {features.poster ? (
+      {canvasEmpty ? (
+        <p className="muted" data-testid="empty-canvas-hint">
+          Холст пока пуст — отметьте посещение или добавьте событие в избранное.
+        </p>
+      ) : (
         <div className="actions" style={{ marginTop: '0.75rem' }}>
-          <PosterShareButton
-            scene={posterScene}
-            kind="personal"
-            isoDate={posterDate}
-            label="Постер PNG"
-          />
+          {features.poster ? (
+            <>
+              <PosterShareButton
+                scene={posterScene}
+                kind="personal"
+                isoDate={posterDate}
+                label="Сохранить"
+                disabled={saving}
+                onSuccess={() => void onSharedSuccessfully()}
+              />
+              <PosterShareButton
+                scene={posterScene}
+                kind="personal"
+                isoDate={posterDate}
+                label="Поделиться"
+                disabled={saving}
+                onSuccess={() => void onSharedSuccessfully()}
+              />
+            </>
+          ) : null}
         </div>
-      ) : null}
+      )}
 
       {!visitor?.activated ? (
         <div className="panel">
-          <p>Создайте портрет, чтобы действия начали влиять на композицию на сервере.</p>
+          <p className="muted">Сохраняйте впечатления в личном портрете.</p>
           <button
             type="button"
-            className="btn btn-large"
+            className="btn"
             disabled={saving}
+            data-testid="enable-personalization"
             onClick={() => void activate()}
           >
-            Создать мой портрет
+            Включить персонализацию
           </button>
         </div>
       ) : null}
 
       {visitor?.activated ? (
-        <div className="panel">
-          <h2>Не пропустите интересное</h2>
-          <p className="muted">
-            Демо-форма: письма не отправляются. Для тестов удобны адреса вида{' '}
-            <code>name@example.invalid</code>. Email не показывается на публичном холсте.
-          </p>
-          {!formHydrated ? (
-            <p className="muted">Загрузка контакта…</p>
+        <section className="section portrait-settings" aria-labelledby="portrait-settings-heading">
+          <h2 id="portrait-settings-heading">Настройки</h2>
+
+          {personalizationOn ? (
+            <div className="panel compact-settings">
+              <p className="muted">
+                Отзыв персонализации останавливает сохранение новых следов и очищает персональную
+                историю действий в соответствии с текущей реализацией сервера. Это не обещание
+                полного удаления всех технических записей.
+              </p>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={saving}
+                data-testid="revoke-personalization"
+                onClick={() => void setPersonalization(false)}
+              >
+                Отключить персонализацию
+              </button>
+            </div>
           ) : (
-            <form
-              className="contact-form"
-              onSubmit={(e) => {
-                e.preventDefault()
-                void saveContact()
-              }}
-            >
-              <label>
-                Email
-                <input
-                  type="email"
-                  name="email"
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => {
-                    setDirty(true)
-                    setEmail(e.target.value)
-                  }}
-                  placeholder="you@example.invalid"
-                  required={!hasContact}
-                />
-              </label>
-              <label className="check-row">
-                <input
-                  type="checkbox"
-                  checked={marketing}
-                  onChange={(e) => {
-                    setDirty(true)
-                    setMarketing(e.target.checked)
-                  }}
-                />
-                {consentLabel('MARKETING')} (по умолчанию выкл.)
-              </label>
+            <div className="panel compact-settings">
+              <p className="muted">Сохраняйте впечатления в личном портрете.</p>
+              <button
+                type="button"
+                className="btn"
+                disabled={saving}
+                data-testid="enable-personalization"
+                onClick={() => void setPersonalization(true)}
+              >
+                Включить персонализацию
+              </button>
+            </div>
+          )}
+
+          {hasContact && formHydrated ? (
+            <div className="panel compact-settings" data-testid="existing-contact-settings">
+              <p className="muted">
+                Ранее сохранённый контакт
+                {marketingGranted ? ' · маркетинг включён' : ' · маркетинг выключен'}
+              </p>
               <p className="muted" data-testid="marketing-consent-status">
                 Согласие на маркетинг:{' '}
                 <strong>{marketingGranted ? 'включено' : 'выключено'}</strong>
-                {hasContact ? ` · контакт: ${visitor.email}` : ' · контакт не сохранён'}
               </p>
               <div className="actions">
-                <button type="submit" className="btn" disabled={saving || !email.trim()}>
-                  {hasContact ? 'Сохранить контакт' : 'Подписаться'}
-                </button>
-                {hasContact && marketingGranted ? (
+                {marketingGranted ? (
                   <button
                     type="button"
                     className="btn btn-secondary"
                     disabled={saving}
-                    onClick={() => {
-                      setDirty(true)
-                      setMarketing(false)
-                      void saveContact({ revokeMarketing: true })
-                    }}
+                    onClick={() => void revokeMarketing()}
                   >
                     Отозвать маркетинг
                   </button>
                 ) : null}
-                {hasContact ? (
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    disabled={saving}
-                    onClick={() => void clearContact()}
-                  >
-                    Удалить контакт
-                  </button>
-                ) : null}
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={saving}
+                  onClick={() => void clearContact()}
+                >
+                  Удалить контакт
+                </button>
               </div>
-            </form>
-          )}
-        </div>
+            </div>
+          ) : null}
+        </section>
       ) : null}
-
-      {stats && canRecord ? (
-        <div className="panel">
-          <h2>Статистика</h2>
-          <p>
-            Действий: {stats.interactions} · наблюдаемых визитов: {stats.visits} (не сумма со
-            счётчиками)
-          </p>
-          <ul className="simple-list">
-            {Object.entries(stats.countsByCategory).map(([category, count]) => (
-              <li key={category}>
-                {CATEGORY_LABELS[category] ?? category}: {count}
-              </li>
-            ))}
-          </ul>
-          <div className="actions">
-            {features.poster ? (
-              <PosterShareButton
-                scene={posterScene}
-                kind="personal"
-                isoDate={posterDate}
-                label="Поделиться постером"
-                disabled={saving}
-              />
-            ) : null}
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={saving}
-              onClick={() =>
-                void saveAction({
-                  type: 'PORTRAIT_SHARED',
-                  properties: { demo: true, channel: 'local' },
-                  successMessage: 'Демо-шаринг портрета записан',
-                })
-              }
-            >
-              Демо-поделиться
-            </button>
-            <Link className="btn btn-secondary" to="/app/events">
-              К афише
-            </Link>
-          </div>
-        </div>
-      ) : (
-        <p className="muted">
-          Без портрета и согласия на персонализацию следы не сохраняются — показан базовый превью.
-        </p>
-      )}
     </section>
   )
 }

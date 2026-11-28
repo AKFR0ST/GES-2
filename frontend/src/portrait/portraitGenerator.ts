@@ -197,8 +197,9 @@ function structureSignatureOf(elements: SvgPrimitive[]): string {
 
 /**
  * Pure deterministic portrait scene with composition rules:
- * base → purpose/route → views → categories → favorites → intents → artworks → visits → attended.
+ * base (optional) → purpose/route → views → categories → favorites → intents → artworks → visits → attended.
  * Same input → same SVG primitives with stable ids.
+ * Stage 12: baseElements=0 → empty white canvas until the first meaningful action.
  */
 export function generatePortrait(
   input: PortraitInput,
@@ -209,7 +210,7 @@ export function generatePortrait(
   const guide = guideOf(rules)
   const categoryOrder = Object.keys(rules.categories)
 
-  // Layer: base — finished-looking guest / create frame (dominant + small accent + line)
+  // Layer: base — optional frame; Stage 12 uses 0 so guests / new profiles see a blank canvas.
   const baseCount = rules.layers.baseElements
   for (let i = 0; i < baseCount; i++) {
     const id = `base-${i}`
@@ -323,8 +324,13 @@ export function generatePortrait(
     const mutateN = Math.min(elements.length, Math.max(1, favCount))
     for (let i = 0; i < mutateN; i++) {
       const rng = createRng(mixSeed(input.seed, `fav-mutate:${favCount}:${i}`))
-      const idx = Math.floor(rng() * elements.length)
-      elements[idx] = mutatePrimitive(elements[idx], rng)
+      // Prefer pre-favorite marks so prior composition visibly morphs (DEF-02 / empty-start).
+      const prior = elements
+        .map((el, idx) => ({ el, idx }))
+        .filter(({ el }) => !el.id.startsWith('fav-'))
+      const pool = prior.length > 0 ? prior : elements.map((el, idx) => ({ el, idx }))
+      const pick = pool[Math.floor(rng() * pool.length)]
+      elements[pick.idx] = mutatePrimitive(elements[pick.idx], rng)
     }
   }
 

@@ -141,7 +141,8 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
     try {
       await activateVisitor()
       await refresh()
-      setFlash('Портрет сохранён. Действия будут учитываться после обновления статистики.')
+      // Stage 12: no success flash — UI state change is enough.
+      setFlash(null)
     } catch (err) {
       setError(
         err instanceof Error ? localizeVisitorMessage(err.message) : 'Не удалось создать портрет',
@@ -158,12 +159,14 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
       setError(null)
       try {
         await updateConsent('PERSONALIZATION', granted)
+        if (!granted) {
+          // Drop cached portrait so revoked consent cannot restore old artwork from React state.
+          lastStatsPortraitRef.current = null
+          statsEpochRef.current += 1
+          setStats(null)
+        }
         await refresh()
-        setFlash(
-          granted
-            ? 'Персонализация включена.'
-            : 'Персонализация отозвана: персональный след очищен.',
-        )
+        setFlash(null)
       } catch (err) {
         setError(
           err instanceof Error
@@ -185,11 +188,7 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
       try {
         await updateConsent('GEOLOCATION', granted)
         await refresh()
-        setFlash(
-          granted
-            ? 'Согласие на геолокацию для разовой проверки «Я в ГЭС-2» записано.'
-            : 'Согласие на геолокацию отозвано. Приложение работает без геолокации.',
-        )
+        setFlash(null)
       } catch (err) {
         setError(
           err instanceof Error
@@ -211,7 +210,7 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
       clearContact?: boolean
     }) => {
       if (!visitor?.activated) {
-        setFlash('Сначала создайте портрет.')
+        setError('Сначала включите персонализацию.')
         return false
       }
       setSaving(true)
@@ -219,11 +218,7 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
       try {
         const profile = await updateVisitorContact(input)
         setVisitor(profile)
-        setFlash(
-          input.clearContact
-            ? 'Контакт удалён. Подписка на подборки отключена.'
-            : 'Контакт сохранён. Письма не отправляются — это демо-форма.',
-        )
+        setFlash(null)
         return true
       } catch (err) {
         setError(
@@ -249,7 +244,7 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
       purpose?: string
     }) => {
       if (!canRecordPersonal(visitor)) {
-        setFlash('Сначала создайте портрет и включите персонализацию.')
+        setError('Сначала включите персонализацию.')
         return null
       }
       setSaving(true)
@@ -257,7 +252,7 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
       try {
         const result = await checkInVisit(body)
         await applyStats()
-        setFlash(localizeVisitorMessage(result.message))
+        setFlash(null)
         return result
       } catch (err) {
         setError(
@@ -277,7 +272,7 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
   const demoCheckIn = useCallback(
     async (body: { confirmPurpose?: boolean; purpose?: string }) => {
       if (!canRecordPersonal(visitor)) {
-        setFlash('Сначала создайте портрет и включите персонализацию.')
+        setError('Сначала включите персонализацию.')
         return null
       }
       setSaving(true)
@@ -285,13 +280,13 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
       try {
         const result = await demoCheckInVisit(body)
         await applyStats()
-        setFlash(localizeVisitorMessage(result.message))
+        setFlash(null)
         return result
       } catch (err) {
         setError(
           err instanceof Error
             ? localizeVisitorMessage(err.message)
-            : 'Не удалось выполнить демо-симуляцию',
+            : 'Не удалось отметить посещение',
         )
         setFlash(null)
         return null
@@ -304,7 +299,7 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
 
   const checkOut = useCallback(async () => {
     if (!canRecordPersonal(visitor)) {
-      setFlash('Сначала создайте портрет и включите персонализацию.')
+      setError('Сначала включите персонализацию.')
       return null
     }
     setSaving(true)
@@ -312,11 +307,7 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
     try {
       const result = await checkOutVisit(true)
       await applyStats()
-      const duration =
-        result.durationSecondsEstimate != null
-          ? ` Оценка длительности: ${Math.round(result.durationSecondsEstimate / 60)} мин (подвыборка, не вся аудитория).`
-          : ''
-      setFlash(`${localizeVisitorMessage(result.message)}${duration}`)
+      setFlash(null)
       return result
     } catch (err) {
       setError(
@@ -339,7 +330,7 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
       successMessage?: string
     }) => {
       if (!canRecordPersonal(visitor)) {
-        setFlash('Без портрета и согласия на персонализацию действия не сохраняются.')
+        setError('Не удалось сохранить действие — включите персонализацию.')
         return false
       }
       setSaving(true)
@@ -355,7 +346,8 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
         await applyStats()
         const profile = await getVisitor()
         setVisitor(profile)
-        if (input.successMessage) setFlash(input.successMessage)
+        // Stage 12: ignore successMessage flash — heart/button state is enough.
+        setFlash(null)
         return true
       } catch (err) {
         setError(
@@ -372,8 +364,10 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
     [visitor, applyStats],
   )
 
+  const personalizationOn = Boolean(visitor?.activated && visitor.consents.PERSONALIZATION)
+
   const portraitInput: PortraitInput = useMemo(() => {
-    if (stats && visitor?.activated) {
+    if (stats && personalizationOn) {
       return {
         seed: stats.seed,
         countsByCategory: stats.countsByCategory,
@@ -381,19 +375,20 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
         visits: stats.visits,
       }
     }
-    // SPA: reuse last stats portrait while a refetch is in flight.
-    if (visitor?.activated && lastStatsPortraitRef.current) {
+    // SPA: reuse last stats portrait while a refetch is in flight (only while consent holds).
+    if (personalizationOn && lastStatsPortraitRef.current) {
       return lastStatsPortraitRef.current
     }
-    // Full remount before stats arrive — personal base seed, never guest (DEF-02).
-    if (visitor?.activated && visitor.id) {
+    // Activated with personalization, stats pending — personal seed, empty canvas (Stage 12).
+    if (personalizationOn && visitor?.id) {
       return pendingPersonalPortraitInput(visitor.id)
     }
+    // Guest / revoked consent → empty white canvas (never restore cached artwork).
     return guestPortraitInput(portraitRules.guestSeed)
-  }, [stats, visitor])
+  }, [stats, visitor, personalizationOn])
 
   useEffect(() => {
-    if (stats && visitor?.activated) {
+    if (stats && personalizationOn) {
       lastStatsPortraitRef.current = {
         seed: stats.seed,
         countsByCategory: stats.countsByCategory,
@@ -402,10 +397,11 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
       }
       return
     }
-    if (!visitor?.activated) {
+    // Clear on guest, revoked personalization, or missing stats after revoke.
+    if (!personalizationOn) {
       lastStatsPortraitRef.current = null
     }
-  }, [stats, visitor])
+  }, [stats, personalizationOn])
 
   const favorites = useMemo(() => new Set(stats?.favoriteIds ?? []), [stats])
   const canRecord = canRecordPersonal(visitor)

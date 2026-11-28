@@ -20,17 +20,13 @@ export function EventsPage() {
     await saveAction({
       type: favorited ? 'EVENT_FAVORITED' : 'EVENT_UNFAVORITED',
       targetId: eventId,
-      successMessage: favorited ? 'Добавлено в избранное' : 'Убрано из избранного',
     })
   }
 
   return (
     <section className="page">
       <h1>Афиша</h1>
-      <p className="muted">
-        Демо-каталог событий. Избранное сохраняется после создания портрета. Регистрация и покупка
-        в прототипе — пробные, без реальной оплаты.
-      </p>
+      <p className="muted">Каталог событий. Избранное сохраняется после включения персонализации.</p>
 
       <div className="filter-row" role="group" aria-label="Фильтр категорий">
         <button
@@ -55,9 +51,7 @@ export function EventsPage() {
       </div>
 
       {!canRecord ? (
-        <p className="demo-banner">
-          Афиша открыта без профиля. Избранное и персональные подборки — после «Создать мой портрет».
-        </p>
+        <p className="muted">Афиша открыта без профиля. Избранное — после включения персонализации.</p>
       ) : null}
 
       <div className="event-list">

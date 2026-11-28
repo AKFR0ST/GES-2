@@ -7,8 +7,8 @@ test.describe('Live smoke (all projects)', () => {
     const obs = attachObservability(page)
 
     await page.goto('/app')
-    await expect(page.getByText('GES-2').first()).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Каждый визит оставляет след' })).toBeVisible()
+    await expect(page.getByText(/GES-2|ГЭС-2/i).first()).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Сегодня в ГЭС-2' })).toBeVisible()
 
     await page.goto('/canvas')
     await expect(page.getByRole('heading', { name: /Живой холст/i })).toBeVisible()

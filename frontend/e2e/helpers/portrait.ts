@@ -124,52 +124,58 @@ export async function waitForPortraitRevision(
   return (await svg.getAttribute('data-portrait-revision')) ?? ''
 }
 
-/** Wait until visitor bootstrap finished (guest CTA or activated profile). */
+/** Open portrait tab (portrait lives only on /app/portrait after Stage 12). */
+export async function goToPortraitTab(page: Page): Promise<void> {
+  await page.getByRole('navigation', { name: 'Разделы приложения' }).getByRole('link', {
+    name: 'Портрет',
+  }).click()
+  await expectPortraitHeading(page)
+}
+
+async function expectPortraitHeading(page: Page): Promise<void> {
+  await page.getByRole('heading', { name: 'Мой портрет' }).waitFor({ state: 'visible', timeout: 20_000 })
+}
+
+/** Wait until visitor bootstrap finished (guest CTA or personalization on). */
 export async function waitForVisitorReady(page: Page): Promise<'guest' | 'activated'> {
-  const create = page.getByRole('button', { name: 'Создать мой портрет' })
-  const myPortrait = page.getByRole('link', { name: /Мой портрет|Продолжить портрет/ })
-  // exact:true — Stage 11.2 hero-benefit also contains the same words as a longer sentence.
-  const active = page.getByText('Профиль активен', { exact: true })
+  const enable = page.getByTestId('enable-personalization')
+  const revoke = page.getByTestId('revoke-personalization')
+  const markVisit = page.getByTestId('mark-visit-cta')
   await Promise.race([
-    create.waitFor({ state: 'visible', timeout: 45_000 }),
-    myPortrait.waitFor({ state: 'visible', timeout: 45_000 }),
-    active.waitFor({ state: 'attached', timeout: 45_000 }),
+    enable.waitFor({ state: 'visible', timeout: 45_000 }),
+    revoke.waitFor({ state: 'attached', timeout: 45_000 }),
+    markVisit.waitFor({ state: 'visible', timeout: 45_000 }),
   ])
-  if (
-    (await active.count()) > 0 ||
-    (await myPortrait.isVisible().catch(() => false))
-  ) {
-    return 'activated'
+  // If personalization CTA is gone on home, profile is active.
+  if (await enable.isVisible().catch(() => false)) {
+    return 'guest'
   }
-  return 'guest'
+  return 'activated'
 }
 
 /**
- * Create cookie portrait if needed. Waits for profile load first
- * (avoids racing "Загрузка профиля…" before the CTA appears).
+ * Enable personalization (activate cookie profile) if needed.
+ * Stage 12: button label is «Включить персонализацию».
  */
 export async function activatePortraitIfNeeded(page: Page): Promise<void> {
   const state = await waitForVisitorReady(page)
   if (state === 'activated') return
 
-  const create = page.getByRole('button', { name: 'Создать мой портрет' }).first()
-  await create.waitFor({ state: 'visible', timeout: 45_000 })
+  const enable = page.getByTestId('enable-personalization').first()
+  await enable.waitFor({ state: 'visible', timeout: 45_000 })
   const responsePromise = page.waitForResponse(
     (res) =>
       res.url().includes('/api/visitor') &&
-      res.request().method() === 'POST' &&
+      (res.request().method() === 'POST' || res.request().method() === 'PUT') &&
       res.status() < 500,
     { timeout: 45_000 },
   )
-  await create.click({ timeout: 45_000 })
+  await enable.click({ timeout: 45_000 })
   const res = await responsePromise
   if (!res.ok()) {
-    throw new Error(`Portrait activate failed: HTTP ${res.status()}`)
+    throw new Error(`Personalization activate failed: HTTP ${res.status()}`)
   }
-  await Promise.race([
-    page.getByText('Профиль активен', { exact: true }).waitFor({ state: 'attached', timeout: 45_000 }),
-    page
-      .getByRole('link', { name: /Мой портрет|Продолжить портрет/ })
-      .waitFor({ state: 'visible', timeout: 45_000 }),
-  ])
+  await page.getByTestId('enable-personalization').waitFor({ state: 'hidden', timeout: 45_000 }).catch(() => undefined)
+  // Confirm via mark-visit available / personalization CTA gone
+  await page.getByTestId('mark-visit-cta').waitFor({ state: 'visible', timeout: 45_000 })
 }

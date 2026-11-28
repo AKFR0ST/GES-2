@@ -2,20 +2,33 @@ import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { attachObservability, summarizeObservability, writeJsonArtifact } from './helpers/observability'
-import { activatePortraitIfNeeded } from './helpers/portrait'
+import { activatePortraitIfNeeded, goToPortraitTab } from './helpers/portrait'
 
 test.describe('Visitor flows (/app)', () => {
-  test('guest can browse catalog without profile', async ({ page }, testInfo) => {
+  test('guest can browse catalog without profile; home has no portrait/routes/recs/canvas', async ({
+    page,
+  }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop-chromium', 'Primary desktop audit')
     const obs = attachObservability(page)
     await page.goto('/app')
-    await expect(page.getByRole('heading', { name: 'Каждый визит оставляет след' })).toBeVisible()
-    await expect(page.getByTestId('hero-primary-cta')).toHaveText('Создать мой портрет')
     await expect(page.getByRole('heading', { name: 'Сегодня в ГЭС-2' })).toBeVisible()
+    await expect(page.getByTestId('enable-personalization')).toBeVisible()
     await expect(page.getByRole('link', { name: 'Вся афиша' })).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'Разделы приложения' })).toBeVisible()
+    const nav = page.getByRole('navigation', { name: 'Разделы приложения' })
+    await expect(nav.getByRole('link', { name: 'Главная', exact: true })).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Афиша', exact: true })).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Портрет', exact: true })).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Избранное', exact: true })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Dashboard' })).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'Дашборд' })).toHaveCount(0)
+
+    // Stage 12 removals from home
+    await expect(page.locator('svg.portrait-svg')).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: /Маршруты/i })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Для вас' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: /Общий холст/i })).toHaveCount(0)
+    await expect(page.getByText(/Добавлено в избранное|Персонализация включена|Портрет сохранён/i)).toHaveCount(0)
 
     await page.getByRole('link', { name: 'Вся афиша' }).click()
     await expect(page).toHaveURL(/\/app\/events/)
@@ -30,18 +43,22 @@ test.describe('Visitor flows (/app)', () => {
     })
   })
 
-  test('create portrait grants PERSONALIZATION and restores on reload', async ({ page }, testInfo) => {
+  test('enable personalization and restore on reload; revoke lives on portrait settings', async ({
+    page,
+  }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop-chromium', 'Primary desktop audit')
     const obs = attachObservability(page)
     await page.goto('/app')
     await activatePortraitIfNeeded(page)
-    await expect(page.getByText('Профиль активен', { exact: true })).toBeAttached()
-    await expect(page.getByRole('link', { name: /Мой портрет|Продолжить портрет/ })).toBeVisible()
+    await expect(page.getByTestId('enable-personalization')).toHaveCount(0)
 
     await page.reload()
-    await expect(page.getByText('Профиль активен', { exact: true })).toBeAttached({
-      timeout: 30_000,
-    })
+    await expect(page.getByTestId('mark-visit-cta')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByTestId('enable-personalization')).toHaveCount(0)
+
+    await goToPortraitTab(page)
+    await expect(page.getByTestId('revoke-personalization')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Не пропустите интересное' })).toHaveCount(0)
 
     const shot = path.resolve(process.cwd(), 'qa-results/screenshots/visitor', 'activated-reload.png')
     fs.mkdirSync(path.dirname(shot), { recursive: true })
@@ -49,20 +66,15 @@ test.describe('Visitor flows (/app)', () => {
     await writeJsonArtifact('observability/visitor-activate.json', summarizeObservability(obs))
   })
 
-  test('purpose, route, favorite, and check-in voluntary path', async ({ page }, testInfo) => {
+  test('purpose, favorite heart, and check-in path', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop-chromium', 'Primary desktop audit')
     const obs = attachObservability(page)
     await page.goto('/app')
     await activatePortraitIfNeeded(page)
 
     await page.getByRole('button', { name: 'Искусство' }).first().click()
-    await expect(page.getByText(/Сценарий визита|Искусство/i).first()).toBeVisible({ timeout: 20_000 })
+    await page.waitForTimeout(600)
 
-    const routeBtn = page.getByRole('button', { name: 'Выбрать маршрут' }).first()
-    await routeBtn.click()
-    await expect(page.getByText(/Выбран демо-маршрут/i)).toBeVisible({ timeout: 20_000 })
-
-    // Open a single event detail (avoid listing page with many favorite buttons)
     const eventLink = page.locator('section[aria-labelledby="today-heading"] a').first()
     if (await eventLink.count()) {
       await eventLink.click()
@@ -83,28 +95,41 @@ test.describe('Visitor flows (/app)', () => {
       const res = await favResp
       expect(res.ok(), `favorite activity HTTP ${res.status()}`).toBeTruthy()
       await expect(unfav).toBeVisible({ timeout: 20_000 })
+      // No global success flash
+      await expect(page.getByText('Добавлено в избранное')).toHaveCount(0)
     }
 
     await page.goto('/app')
-    await page.getByRole('button', { name: 'Я в ГЭС-2' }).click()
-    // Consent or voluntary offer
-    const allowGeo = page.getByRole('button', { name: 'Разрешить разовую геолокацию' })
-    const noGeo = page.getByRole('button', { name: 'Без геолокации' })
-    if (await allowGeo.isVisible().catch(() => false)) {
-      await noGeo.click()
-    }
-    const voluntary = page.getByRole('button', { name: 'Отметить посещение' })
-    if (await voluntary.isVisible().catch(() => false)) {
-      await voluntary.click()
-    }
-    // May need purpose confirm
-    const confirm = page.getByRole('button', { name: 'Подтвердить отметку' })
-    if (await confirm.isVisible().catch(() => false)) {
-      await page.getByRole('button', { name: 'Искусство' }).first().click()
-      await confirm.click()
+    const caps = await page.request.get('/api/capabilities')
+    const body = (await caps.json()) as { demoCheckInEnabled?: boolean }
+    await page.getByTestId('mark-visit-cta').click()
+
+    if (body.demoCheckInEnabled) {
+      const confirm = page.getByRole('button', { name: 'Подтвердить отметку' })
+      if (await confirm.isVisible().catch(() => false)) {
+        await page.getByRole('button', { name: 'Искусство' }).first().click()
+        await confirm.click()
+      }
+    } else {
+      const allowGeo = page.getByRole('button', { name: 'Разрешить и продолжить' })
+      const noGeo = page.getByRole('button', { name: 'Без геолокации' })
+      if (await allowGeo.isVisible().catch(() => false)) {
+        await noGeo.click()
+      }
+      const voluntary = page.getByTestId('voluntary-checkin')
+      if (await voluntary.isVisible().catch(() => false)) {
+        await voluntary.click()
+      }
+      const confirm = page.getByRole('button', { name: 'Подтвердить отметку' })
+      if (await confirm.isVisible().catch(() => false)) {
+        await page.getByRole('button', { name: 'Искусство' }).first().click()
+        await confirm.click()
+      }
     }
 
-    await expect(page.getByText(/наблюдаемых визитов/i).first()).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByTestId('visit-status')).toContainText(/Посещение отмечено/i, {
+      timeout: 30_000,
+    })
 
     const shot = path.resolve(process.cwd(), 'qa-results/screenshots/visitor', 'actions-checkin.png')
     fs.mkdirSync(path.dirname(shot), { recursive: true })

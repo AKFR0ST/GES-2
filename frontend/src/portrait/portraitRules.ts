@@ -95,7 +95,8 @@ export const portraitRules: PortraitRules = {
   favoriteBoost: 0.65,
   visitBoost: 1.8,
   layers: {
-    baseElements: 4,
+    /** Stage 12: empty white canvas until the first meaningful action. */
+    baseElements: 0,
     purposeLines: 2,
     routeArrows: 2,
     artworkDetails: 3,

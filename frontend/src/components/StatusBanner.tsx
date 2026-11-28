@@ -1,22 +1,19 @@
 type StatusBannerProps = {
   loading?: boolean
-  saving?: boolean
   error?: string | null
-  flash?: string | null
   onDismissError?: () => void
 }
 
-export function StatusBanner({
-  loading,
-  saving,
-  error,
-  flash,
-  onDismissError,
-}: StatusBannerProps) {
+/**
+ * Stage 12: only surface errors. Success/flash and global «Сохранение…» were removed
+ * so the visitor UI does not shift on every action — loading lives on the acting control.
+ */
+export function StatusBanner({ loading, error, onDismissError }: StatusBannerProps) {
+  if (!loading && !error) return null
+
   return (
     <div className="status-stack" aria-live="polite">
-      {loading ? <p className="status-line">Загрузка…</p> : null}
-      {saving ? <p className="status-line">Сохранение…</p> : null}
+      {loading ? <p className="status-line visually-hidden">Загрузка…</p> : null}
       {error ? (
         <p className="status-line status-error" role="alert">
           {error}
@@ -27,7 +24,6 @@ export function StatusBanner({
           ) : null}
         </p>
       ) : null}
-      {flash ? <p className="status-line status-flash">{flash}</p> : null}
     </div>
   )
 }
