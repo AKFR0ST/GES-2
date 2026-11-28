@@ -1,0 +1,165 @@
+.floor-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.floor-plan-lead {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.floor-plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.floor-plan-frame-wrap {
+  position: relative;
+  width: 100%;
+  border: 1px solid var(--ges2-line);
+  background: var(--ges2-mist);
+  aspect-ratio: 3 / 4;
+  max-height: min(70vh, 520px);
+  overflow: hidden;
+}
+
+.floor-plan-iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+}
+
+.floor-plan-iframe-hidden {
+  visibility: hidden;
+  position: absolute;
+  inset: 0;
+}
+
+.floor-plan-status {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 1rem;
+  text-align: center;
+  background: var(--ges2-paper);
+}
+
+.floor-plan-status p {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.floor-plan-fallback {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.75rem;
+  border: 1px solid var(--ges2-line);
+  background: var(--ges2-paper);
+}
+
+.floor-plan-fallback h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.floor-plan-floors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.floor-plan-floors .btn {
+  min-height: 40px;
+  padding: 0.35rem 0.65rem;
+  font-size: 0.82rem;
+}
+
+.floor-plan-zones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  max-height: 9.5rem;
+  overflow-y: auto;
+  padding-bottom: 0.15rem;
+}
+
+.floor-plan-zone {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid var(--ges2-line);
+  background: var(--ges2-paper);
+  color: var(--ges2-ink);
+  font: inherit;
+  font-size: 0.8rem;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.floor-plan-zone:active,
+.floor-plan-zone-active {
+  background: #e6e6e6;
+}
+
+.floor-plan-zone-floor {
+  margin-left: 0.35rem;
+  color: var(--ges2-mute);
+  font-size: 0.72rem;
+}
+
+.floor-plan-note {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.home-canvas-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.home-canvas-frame {
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  border: 1px solid var(--ges2-line);
+  background: #fff;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+}
+
+.home-canvas-frame .collective-canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.home-canvas-frame .collective-canvas-svg {
+  width: 100%;
+  max-height: none;
+  height: 100%;
+}
+
+.home-canvas-status {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+@media (max-width: 430px) {
+  .floor-plan-frame-wrap {
+    max-height: min(62vh, 440px);
+    aspect-ratio: 2 / 3;
+  }
+}
