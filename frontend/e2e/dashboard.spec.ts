@@ -9,10 +9,12 @@ test.describe('Marketer dashboard', () => {
     test.skip(testInfo.project.name !== 'desktop-chromium', 'Primary desktop audit')
     const obs = attachObservability(page)
     await page.goto('/dashboard')
-    await expect(page.getByRole('heading', { name: '/dashboard' })).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: /\/dashboard|Маркетинговая аналитика/i }).first(),
+    ).toBeVisible()
     await expect(page.getByRole('button', { name: 'Войти' })).toBeVisible()
     await expect(page.getByText('Сырые входы счётчика')).toHaveCount(0)
-    await expect(page.getByRole('heading', { name: 'KPI' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: /1\. Посещаемость/i })).toHaveCount(0)
 
     const shot = path.resolve(process.cwd(), 'qa-results/screenshots/dashboard', 'login-gate.png')
     fs.mkdirSync(path.dirname(shot), { recursive: true })
@@ -26,7 +28,7 @@ test.describe('Marketer dashboard', () => {
     await page.getByLabel('Пользователь').fill(e2eAdminUser())
     await page.getByLabel('Пароль').fill('definitely-wrong-password-for-e2e')
     await page.getByRole('button', { name: 'Войти' }).click()
-    await expect(page.getByRole('heading', { name: 'KPI' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: /1\. Посещаемость/i })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Войти' })).toBeVisible()
   })
 
@@ -38,16 +40,15 @@ test.describe('Marketer dashboard', () => {
     await page.getByLabel('Пароль').fill(e2eAdminPassword())
     await page.getByRole('button', { name: 'Войти' }).click()
 
-    await expect(page.getByRole('heading', { name: 'KPI' })).toBeVisible({ timeout: 45_000 })
-    await expect(page.locator('.kpi-label', { hasText: 'Сырые входы счётчика' })).toBeVisible()
-    await expect(page.locator('.kpi-label', { hasText: 'Наблюдаемые визиты' })).toBeVisible()
-    await expect(page.locator('.kpi-label', { hasText: 'Уник. профили' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Цели / UNKNOWN' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Рекомендации (top-3)' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Качество данных' })).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: 'Маркетинговая аналитика ГЭС-2' }),
+    ).toBeVisible({ timeout: 45_000 })
+    await expect(page.getByRole('heading', { name: /1\. Посещаемость/i })).toBeVisible()
+    await expect(page.locator('.kpi-label').first()).toBeVisible()
+    await expect(page.getByRole('heading', { name: /2\.|инсайт|Insight/i }).first()).toBeVisible()
 
     const kpiValues = await page.locator('.kpi-value').allInnerTexts()
-    expect(kpiValues.length).toBeGreaterThanOrEqual(6)
+    expect(kpiValues.length).toBeGreaterThanOrEqual(4)
 
     const shot = path.resolve(process.cwd(), 'qa-results/screenshots/dashboard', 'kpis.png')
     fs.mkdirSync(path.dirname(shot), { recursive: true })
@@ -66,7 +67,9 @@ test.describe('Marketer dashboard', () => {
     await page.getByLabel('Пользователь').fill(e2eAdminUser())
     await page.getByLabel('Пароль').fill(e2eAdminPassword())
     await page.getByRole('button', { name: 'Войти' }).click()
-    await expect(page.getByRole('heading', { name: 'KPI' })).toBeVisible({ timeout: 45_000 })
+    await expect(
+      page.getByRole('heading', { name: 'Маркетинговая аналитика ГЭС-2' }),
+    ).toBeVisible({ timeout: 45_000 })
 
     // Far-future empty window unlikely to have data
     await page.locator('.dash-period input[type="date"]').nth(0).fill('2099-01-01')

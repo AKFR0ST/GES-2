@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { features } from '../../features'
 import { Portrait } from '../../portrait/Portrait'
@@ -23,10 +23,62 @@ export function PortraitPage() {
   const posterScene = useMemo(() => generatePortrait(portraitInput), [portraitInput])
   const posterDate = moscowTodayIso()
 
-  const [email, setEmail] = useState(visitor?.email ?? '')
-  const [marketing, setMarketing] = useState(Boolean(visitor?.consents.MARKETING))
+  const [email, setEmail] = useState('')
+  const [marketing, setMarketing] = useState(false)
+  const [formHydrated, setFormHydrated] = useState(false)
+  /** When true, background profile refresh must not overwrite in-progress edits. */
+  const [dirty, setDirty] = useState(false)
+  const hydratedVisitorIdRef = useRef<string | null>(null)
 
-  const emailValue = visitor?.email && email === '' ? visitor.email : email
+  useEffect(() => {
+    if (!visitor?.activated) {
+      hydratedVisitorIdRef.current = null
+      setFormHydrated(false)
+      setDirty(false)
+      setEmail('')
+      setMarketing(false)
+      return
+    }
+
+    const visitorKey = visitor.id ?? 'activated'
+    const sameVisitor = hydratedVisitorIdRef.current === visitorKey
+    if (!sameVisitor) {
+      // First async profile load (or visitor identity change): init form once.
+      hydratedVisitorIdRef.current = visitorKey
+      setEmail(visitor.email ?? '')
+      setMarketing(Boolean(visitor.consents.MARKETING))
+      setDirty(false)
+      setFormHydrated(true)
+      return
+    }
+
+    if (dirty) {
+      // Keep local edits while a background refresh updates visitor.
+      return
+    }
+
+    setEmail(visitor.email ?? '')
+    setMarketing(Boolean(visitor.consents.MARKETING))
+    setFormHydrated(true)
+  }, [visitor, dirty])
+
+  async function saveContact(opts?: { revokeMarketing?: boolean }) {
+    const ok = await updateContact({
+      email: email.trim(),
+      marketingConsent: opts?.revokeMarketing ? false : marketing,
+    })
+    if (ok) setDirty(false)
+  }
+
+  async function clearContact() {
+    setEmail('')
+    setMarketing(false)
+    setDirty(false)
+    await updateContact({ clearContact: true })
+  }
+
+  const hasContact = Boolean(visitor?.email)
+  const marketingGranted = Boolean(visitor?.consents.MARKETING)
 
   return (
     <section className="page">
@@ -76,56 +128,78 @@ export function PortraitPage() {
             Демо-форма: письма не отправляются. Для тестов удобны адреса вида{' '}
             <code>name@example.invalid</code>. Email не показывается на публичном холсте.
           </p>
-          <form
-            className="contact-form"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void updateContact({
-                email: emailValue.trim(),
-                marketingConsent: marketing,
-              })
-            }}
-          >
-            <label>
-              Email
-              <input
-                type="email"
-                name="email"
-                autoComplete="email"
-                value={emailValue}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.invalid"
-                required
-              />
-            </label>
-            <label className="check-row">
-              <input
-                type="checkbox"
-                checked={marketing}
-                onChange={(e) => setMarketing(e.target.checked)}
-              />
-              {consentLabel('MARKETING')} (по умолчанию выкл.)
-            </label>
-            <div className="actions">
-              <button type="submit" className="btn" disabled={saving}>
-                Подписаться
-              </button>
-              {visitor.email ? (
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={saving}
-                  onClick={() => {
-                    setEmail('')
-                    setMarketing(false)
-                    void updateContact({ clearContact: true })
+          {!formHydrated ? (
+            <p className="muted">Загрузка контакта…</p>
+          ) : (
+            <form
+              className="contact-form"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void saveContact()
+              }}
+            >
+              <label>
+                Email
+                <input
+                  type="email"
+                  name="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => {
+                    setDirty(true)
+                    setEmail(e.target.value)
                   }}
-                >
-                  Удалить контакт
+                  placeholder="you@example.invalid"
+                  required={!hasContact}
+                />
+              </label>
+              <label className="check-row">
+                <input
+                  type="checkbox"
+                  checked={marketing}
+                  onChange={(e) => {
+                    setDirty(true)
+                    setMarketing(e.target.checked)
+                  }}
+                />
+                {consentLabel('MARKETING')} (по умолчанию выкл.)
+              </label>
+              <p className="muted" data-testid="marketing-consent-status">
+                Согласие на маркетинг:{' '}
+                <strong>{marketingGranted ? 'включено' : 'выключено'}</strong>
+                {hasContact ? ` · контакт: ${visitor.email}` : ' · контакт не сохранён'}
+              </p>
+              <div className="actions">
+                <button type="submit" className="btn" disabled={saving || !email.trim()}>
+                  {hasContact ? 'Сохранить контакт' : 'Подписаться'}
                 </button>
-              ) : null}
-            </div>
-          </form>
+                {hasContact && marketingGranted ? (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={saving}
+                    onClick={() => {
+                      setDirty(true)
+                      setMarketing(false)
+                      void saveContact({ revokeMarketing: true })
+                    }}
+                  >
+                    Отозвать маркетинг
+                  </button>
+                ) : null}
+                {hasContact ? (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={saving}
+                    onClick={() => void clearContact()}
+                  >
+                    Удалить контакт
+                  </button>
+                ) : null}
+              </div>
+            </form>
+          )}
         </div>
       ) : null}
 

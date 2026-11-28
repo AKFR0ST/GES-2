@@ -20,8 +20,8 @@ export function AppQr({ url, size = 200, className }: AppQrProps) {
 
   useEffect(() => {
     const key = `${target}|${size}`
-    if (lastKey.current === key) return
     let cancelled = false
+    // Always (re)generate on mount — Strict Mode remount must not stick on a cancelled first pass.
     lastKey.current = key
     void QRCode.toDataURL(target, {
       errorCorrectionLevel: 'M',
@@ -42,6 +42,8 @@ export function AppQr({ url, size = 200, className }: AppQrProps) {
       })
     return () => {
       cancelled = true
+      // Allow the next mount (Strict Mode) to regenerate for the same key.
+      if (lastKey.current === key) lastKey.current = null
     }
   }, [target, size])
 

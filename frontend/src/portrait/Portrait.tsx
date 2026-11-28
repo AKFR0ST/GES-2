@@ -132,7 +132,7 @@ export function Portrait({ input, label = 'Персональный портре
         viewBox={`0 0 ${scene.size} ${scene.size}`}
         width="100%"
         className="portrait-svg"
-        data-portrait-revision={scene.structureSignature.slice(0, 96)}
+        data-portrait-revision={`${scene.structureSignature.length}:${scene.structureSignature.slice(-64)}`}
       >
         <title>{label}</title>
         <rect
