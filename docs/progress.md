@@ -11,6 +11,7 @@
 | Visitor UI «Симулировать посещение ГЭС-2» | Done |
 | Backend + FE tests | See checks below |
 | Docs: README, demo-script, metrics, deployment, env | Done |
+| PR | [#15](https://github.com/AKFR0ST/GES-2/pull/15) — do not merge/deploy without user OK |
 | VPS deploy / merge | **Not done** — awaiting permission (do not deploy) |
 
 ## Done this stage
