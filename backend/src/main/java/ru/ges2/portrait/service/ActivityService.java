@@ -11,10 +11,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import ru.ges2.portrait.domain.ActivitySource;
 import ru.ges2.portrait.domain.ActivityType;
 import ru.ges2.portrait.domain.ConsentType;
@@ -30,7 +31,8 @@ import ru.ges2.portrait.repository.CulturalEventRepository;
 /**
  * Client activity recording with semantic dedupe so portrait/analytics are not inflated by spam
  * clicks. Identity key {@code eventId} remains idempotent; additional rules collapse meaningful
- * duplicates to the prior row ({@code duplicate=true}).
+ * duplicates to the prior row ({@code duplicate=true}). Concurrent PK conflicts recover in a fresh
+ * transaction after PostgreSQL aborts the insert transaction (never re-read in the aborted TX).
  */
 @Service
 public class ActivityService {
@@ -43,21 +45,28 @@ public class ActivityService {
   private final CulturalEventRepository eventRepository;
   private final ArtworkRepository artworkRepository;
   private final Clock clock;
+  private final TransactionTemplate transactionTemplate;
+  private final TransactionalConflictRecovery conflictRecovery;
 
   public ActivityService(
       VisitorService visitorService,
       ActivityRepository activityRepository,
       CulturalEventRepository eventRepository,
       ArtworkRepository artworkRepository,
-      Clock clock) {
+      Clock clock,
+      PlatformTransactionManager transactionManager,
+      TransactionalConflictRecovery conflictRecovery) {
     this.visitorService = visitorService;
     this.activityRepository = activityRepository;
     this.eventRepository = eventRepository;
     this.artworkRepository = artworkRepository;
     this.clock = clock;
+    this.transactionTemplate = new TransactionTemplate(transactionManager);
+    // Isolated write TX so a PK conflict does not abort a caller's outer transaction.
+    this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    this.conflictRecovery = conflictRecovery;
   }
 
-  @Transactional
   public ActivityResponse record(Optional<UUID> cookieVisitorId, RecordActivityRequest request) {
     Visitor visitor = visitorService.requireVisitor(cookieVisitorId);
     if (!visitorService.hasGranted(visitor.getId(), ConsentType.PERSONALIZATION)) {
@@ -79,12 +88,27 @@ public class ActivityService {
             ? new LinkedHashMap<>()
             : new LinkedHashMap<>(request.properties());
 
+    try {
+      return transactionTemplate.execute(
+          status -> recordOnce(visitor.getId(), request, properties));
+    } catch (RuntimeException ex) {
+      if (!TransactionalConflictRecovery.isIntegrityViolation(ex)) {
+        throw ex;
+      }
+      // PostgreSQL aborted the insert TX — re-read only in a new transaction.
+      return conflictRecovery.inNewTransaction(
+          () -> resolveAfterConflict(visitor.getId(), request, properties));
+    }
+  }
+
+  private ActivityResponse recordOnce(
+      UUID visitorId, RecordActivityRequest request, Map<String, Object> properties) {
     Optional<Activity> existing = activityRepository.findById(request.eventId());
     if (existing.isPresent()) {
-      return resolveDuplicate(existing.get(), visitor.getId(), request, properties);
+      return resolveDuplicate(existing.get(), visitorId, request, properties);
     }
 
-    Optional<Activity> semantic = findSemanticDuplicate(visitor.getId(), request, properties);
+    Optional<Activity> semantic = findSemanticDuplicate(visitorId, request, properties);
     if (semantic.isPresent()) {
       return ActivityResponse.from(semantic.get(), true);
     }
@@ -92,27 +116,27 @@ public class ActivityService {
     Activity activity =
         new Activity(
             request.eventId(),
-            visitor.getId(),
+            visitorId,
             request.type(),
             ActivitySource.CLIENT,
             request.targetId(),
             properties,
             clock.instant());
-    try {
-      return ActivityResponse.from(activityRepository.saveAndFlush(activity), false);
-    } catch (DataIntegrityViolationException ex) {
-      // Do not continue a failed transaction — re-read after conflict.
-      Activity raced =
-          activityRepository
-              .findById(request.eventId())
-              .orElseThrow(
-                  () ->
-                      new ApiException(
-                          HttpStatus.CONFLICT,
-                          "activity_conflict",
-                          "Activity id conflict under concurrent write"));
-      return resolveDuplicate(raced, visitor.getId(), request, properties);
-    }
+    return ActivityResponse.from(activityRepository.saveAndFlush(activity), false);
+  }
+
+  private ActivityResponse resolveAfterConflict(
+      UUID visitorId, RecordActivityRequest request, Map<String, Object> properties) {
+    Activity raced =
+        activityRepository
+            .findById(request.eventId())
+            .orElseThrow(
+                () ->
+                    new ApiException(
+                        HttpStatus.CONFLICT,
+                        "activity_conflict",
+                        "Activity id conflict under concurrent write"));
+    return resolveDuplicate(raced, visitorId, request, properties);
   }
 
   private Optional<Activity> findSemanticDuplicate(

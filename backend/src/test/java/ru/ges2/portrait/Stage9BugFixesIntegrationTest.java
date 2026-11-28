@@ -177,6 +177,78 @@ class Stage9BugFixesIntegrationTest {
   }
 
   @Test
+  void bug09_interestTransfersToSimilarEvents_andPadsToThree() throws Exception {
+    MockCookie cookie = activate();
+    JsonNode catalog =
+        objectMapper.readTree(
+            mockMvc.perform(get("/api/events")).andReturn().getResponse().getContentAsString());
+    assertThat(catalog.isArray()).isTrue();
+    assertThat(catalog.size()).isGreaterThanOrEqualTo(2);
+
+    String seedEventId = catalog.get(0).get("id").asText();
+    mockMvc
+        .perform(
+            post("/api/activities")
+                .cookie(cookie)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"eventId":"%s","type":"EVENT_FAVORITED","targetId":"%s","properties":{}}
+                    """
+                        .formatted(UUID.randomUUID(), seedEventId)))
+        .andExpect(status().isCreated());
+    mockMvc
+        .perform(
+            post("/api/activities")
+                .cookie(cookie)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"eventId":"%s","type":"PURPOSE_SELECTED","properties":{"purpose":"ART"}}
+                    """
+                        .formatted(UUID.randomUUID())))
+        .andExpect(status().isCreated());
+
+    MvcResult personalized =
+        mockMvc
+            .perform(get("/api/visitor/recommendations").cookie(cookie))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.personalized").value(true))
+            .andReturn();
+    JsonNode body = objectMapper.readTree(personalized.getResponse().getContentAsString());
+    JsonNode items = body.get("items");
+    assertThat(items.size()).isBetween(1, 3);
+    assertThat(items.size()).isEqualTo(Math.min(3, catalog.size()));
+
+    boolean sawSimilarReason = false;
+    boolean sawPadReason = false;
+    boolean sawOtherThanSeed = false;
+    for (JsonNode item : items) {
+      String reason = item.get("reasonRu").asText();
+      String id = item.get("eventId").asText();
+      if (!id.equals(seedEventId)) {
+        sawOtherThanSeed = true;
+      }
+      if (reason.contains("категор")
+          || reason.contains("интересам")
+          || reason.contains("сценари")) {
+        sawSimilarReason = true;
+      }
+      if (reason.contains("дополнение общей подборкой")) {
+        sawPadReason = true;
+      }
+    }
+    assertThat(sawOtherThanSeed || sawSimilarReason)
+        .as("BUG-09: recommendations must transfer interest beyond the same object")
+        .isTrue();
+    if (items.size() == 3 && catalog.size() >= 3) {
+      // When fewer than 3 personal matches, pad reasons are honest.
+      assertThat(sawSimilarReason || sawPadReason || body.get("note").asText().contains("дополнены"))
+          .isTrue();
+    }
+  }
+
+  @Test
   void bug05_contactUpdate_andClear_requiresOwnCookie() throws Exception {
     MockCookie cookie = activate();
 

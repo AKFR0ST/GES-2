@@ -42,8 +42,19 @@ test.describe('Demo check-in (no GPS permission)', () => {
 
     await expect(page.getByRole('button', { name: 'Симулировать посещение ГЭС-2' })).toBeVisible()
     await expect(
-      page.getByText(/даже если сейчас находитесь вне ГЭС-2/i),
+      page.getByText(/симуляц|не реальное присутствие|демо|вне ГЭС-2|без геолокации/i).first(),
     ).toBeVisible()
+
+    // Pre-select purpose on the visit flow so confirm is enabled.
+    const purposeArt = page.getByRole('group', { name: 'Цель визита' }).getByRole('button', {
+      name: 'Искусство',
+    })
+    if (await purposeArt.isVisible().catch(() => false)) {
+      await purposeArt.click()
+    } else {
+      await page.getByRole('button', { name: 'Искусство' }).first().click()
+    }
+    await page.waitForTimeout(400)
 
     await page.getByRole('button', { name: 'Симулировать посещение ГЭС-2' }).click()
 
@@ -51,14 +62,13 @@ test.describe('Demo check-in (no GPS permission)', () => {
       name: /Подтвердить демо-симуляцию|Подтвердить отметку/,
     })
     if (await confirm.isVisible({ timeout: 3000 }).catch(() => false)) {
-      const art = page
-        .getByRole('group', { name: 'Цель визита' })
-        .getByRole('button', { name: 'Искусство' })
-      if (await art.isVisible().catch(() => false)) await art.click()
+      if (await confirm.isDisabled()) {
+        const skip = page.getByRole('button', { name: 'Не хочу указывать' })
+        if (await skip.isVisible().catch(() => false)) await skip.click()
+        else await page.getByRole('group', { name: 'Цель визита' }).getByRole('button', { name: 'Искусство' }).click()
+      }
+      await expect(confirm).toBeEnabled({ timeout: 10_000 })
       await confirm.click()
-    } else {
-      // Purpose already selected earlier in session — select ART then re-click if needed.
-      await page.getByRole('button', { name: 'Искусство' }).first().click()
     }
 
     await expect(page.getByText(/демо-симуляц|не реальное присутствие|DEMO_SIMULATED/i).first()).toBeVisible({

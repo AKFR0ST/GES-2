@@ -68,13 +68,17 @@ test.describe('Responsive smoke', () => {
         obs: summarizeObservability(obs),
       })
 
-      // Soft UX: primary CTA fully in first viewport + tappable on phones
-      if (vp.width <= 430 && box) {
-        expect(box.height, 'primary CTA height').toBeGreaterThanOrEqual(32)
-        expect(box.width, 'primary CTA width').toBeGreaterThanOrEqual(120)
+      // Primary CTA must be fully in the first viewport (all widths)
+      expect(box, 'primary CTA bounding box').toBeTruthy()
+      if (box) {
+        expect(box.y, 'primary CTA top in viewport').toBeGreaterThanOrEqual(-1)
         expect(box.y + box.height, 'primary CTA fully in first viewport').toBeLessThanOrEqual(
           vp.height + 1,
         )
+        if (vp.width <= 430) {
+          expect(box.height, 'primary CTA height').toBeGreaterThanOrEqual(32)
+          expect(box.width, 'primary CTA width').toBeGreaterThanOrEqual(120)
+        }
       }
     })
   }

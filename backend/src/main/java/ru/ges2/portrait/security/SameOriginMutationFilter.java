@@ -64,11 +64,20 @@ public class SameOriginMutationFilter extends OncePerRequestFilter {
   private boolean hostsMatch(String absoluteUrl, HttpServletRequest request) {
     try {
       URI uri = URI.create(absoluteUrl);
-      String requestHost = request.getServerName().toLowerCase(Locale.ROOT);
-      String urlHost = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+      String requestHost = normalizeLoopback(request.getServerName());
+      String urlHost = normalizeLoopback(uri.getHost() == null ? "" : uri.getHost());
       return requestHost.equals(urlHost);
     } catch (IllegalArgumentException ex) {
       return false;
     }
+  }
+
+  /** Local Vite/proxy often mixes localhost vs 127.0.0.1 — treat as the same host. */
+  private static String normalizeLoopback(String host) {
+    String h = host.toLowerCase(Locale.ROOT);
+    if ("localhost".equals(h) || "127.0.0.1".equals(h) || "[::1]".equals(h) || "::1".equals(h)) {
+      return "loopback";
+    }
+    return h;
   }
 }

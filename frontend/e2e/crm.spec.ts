@@ -16,16 +16,12 @@ test.describe('CRM contact + export hygiene', () => {
 
     await page.goto('/app')
     await activatePortraitIfNeeded(page)
+    await expect(page.getByRole('link', { name: /Мой портрет|Продолжить портрет/ })).toBeVisible({
+      timeout: 30_000,
+    })
     await page.goto('/app/portrait')
     await expect(page.getByRole('heading', { name: 'Портрет' })).toBeVisible()
-    // Activated profile shows CRM block; if still guest CTA, activation failed (product/harness)
     const crmHeading = page.getByRole('heading', { name: 'Не пропустите интересное' })
-    const guestCta = page.getByRole('button', { name: 'Создать мой портрет' })
-    if (await guestCta.isVisible().catch(() => false)) {
-      await guestCta.click()
-      await page.getByText('Профиль активен').waitFor({ timeout: 45_000 }).catch(() => undefined)
-      await page.goto('/app/portrait')
-    }
     await expect(crmHeading).toBeVisible({ timeout: 30_000 })
 
     await page.locator('input[name="email"]').fill(email)
@@ -33,17 +29,23 @@ test.describe('CRM contact + export hygiene', () => {
     if (!(await marketing.isChecked())) {
       await marketing.check()
     }
-    await page.getByRole('button', { name: 'Подписаться' }).click()
+    await page.getByRole('button', { name: /Подписаться|Сохранить контакт/ }).click()
+    await expect(page.getByTestId('marketing-consent-status')).toContainText(/включено/i, {
+      timeout: 30_000,
+    })
     await expect(page.getByRole('button', { name: 'Удалить контакт' })).toBeVisible({
       timeout: 30_000,
     })
+    await expect(page.getByRole('button', { name: 'Отозвать маркетинг' })).toBeVisible()
 
     // Marketer CSV export (download handled; do not commit contents)
     await page.goto('/dashboard')
     await page.getByLabel('Пользователь').fill(e2eAdminUser())
     await page.getByLabel('Пароль').fill(e2eAdminPassword())
     await page.getByRole('button', { name: 'Войти' }).click()
-    await expect(page.getByRole('heading', { name: 'KPI' })).toBeVisible({ timeout: 45_000 })
+    await expect(
+      page.getByRole('heading', { name: /Маркетинговая аналитика|KPI|Посещаемость/i }).first(),
+    ).toBeVisible({ timeout: 45_000 })
 
     const downloadPromise = page.waitForEvent('download', { timeout: 45_000 }).catch(() => null)
     await page.getByRole('button', { name: 'CSV CRM' }).click()

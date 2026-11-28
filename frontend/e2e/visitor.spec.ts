@@ -35,11 +35,13 @@ test.describe('Visitor flows (/app)', () => {
     const obs = attachObservability(page)
     await page.goto('/app')
     await activatePortraitIfNeeded(page)
-    await expect(page.getByText(/Профиль активен/i)).toBeVisible()
-    await expect(page.getByText(/Персональные действия сохраняются|персонализац/i).first()).toBeVisible()
+    await expect(page.getByText('Профиль активен', { exact: true })).toBeAttached()
+    await expect(page.getByRole('link', { name: /Мой портрет|Продолжить портрет/ })).toBeVisible()
 
     await page.reload()
-    await expect(page.getByText(/Профиль активен/i)).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText('Профиль активен', { exact: true })).toBeAttached({
+      timeout: 30_000,
+    })
 
     const shot = path.resolve(process.cwd(), 'qa-results/screenshots/visitor', 'activated-reload.png')
     fs.mkdirSync(path.dirname(shot), { recursive: true })

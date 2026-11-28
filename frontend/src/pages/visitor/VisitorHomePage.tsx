@@ -19,6 +19,8 @@ import {
 import { useVisitor } from '../../visitor/VisitorContext'
 
 const PURPOSE_STORAGE_KEY = 'ges2.selectedPurpose'
+/** Stale GPS must not be reused after a long purpose-confirm delay. */
+const PENDING_GEO_MAX_AGE_MS = 60_000
 
 function isTodayMoscow(iso: string): boolean {
   const fmt = new Intl.DateTimeFormat('en-CA', {
@@ -74,6 +76,7 @@ export function VisitorHomePage() {
     | { latitude: number; longitude: number; accuracyMeters: number }
     | null
   >(null)
+  const [pendingGeoCapturedAt, setPendingGeoCapturedAt] = useState<number | null>(null)
   const [recs, setRecs] = useState<VisitorRecommendations | null>(null)
   const [recsLoading, setRecsLoading] = useState(true)
   const [localPurposeNote, setLocalPurposeNote] = useState<string | null>(null)
@@ -168,28 +171,51 @@ export function VisitorHomePage() {
     return { confirmPurpose: true, purpose: 'UNKNOWN' }
   }
 
+  function clearPendingGeo() {
+    setPendingCheckIn(null)
+    setPendingGeoCapturedAt(null)
+  }
+
+  function offerVoluntaryAlternate(hint: string) {
+    clearPendingGeo()
+    setGeoOffer('offer-voluntary')
+    setGeoHint(hint)
+    setVisitStep('checkin')
+  }
+
   async function completeCheckIn(
     body:
       | { voluntary: true }
       | { demo: true }
       | { latitude: number; longitude: number; accuracyMeters: number },
   ) {
+    const isGeo = !('voluntary' in body) && !('demo' in body)
+    if (isGeo && pendingGeoCapturedAt != null) {
+      const age = Date.now() - pendingGeoCapturedAt
+      if (age > PENDING_GEO_MAX_AGE_MS) {
+        offerVoluntaryAlternate(
+          'Геопозиция устарела после ожидания. GPS-ошибка ≠ успешная отметка. Можно отметить визит добровольно или запросить геолокацию снова.',
+        )
+        return
+      }
+    }
+
     const result =
       'demo' in body
         ? await demoCheckIn({ ...purposePayload() })
         : await checkIn({ ...body, ...purposePayload() })
     if (!result) {
-      if (!('voluntary' in body) && !('demo' in body)) {
-        setGeoOffer('offer-voluntary')
-        setGeoHint(
-          'Не удалось подтвердить присутствие по геолокации. Координаты не сохраняются. Можно отметить визит добровольно.',
+      if (isGeo) {
+        // Presence unconfirmed (outside / uncertain / API error) — clear stale coords path.
+        offerVoluntaryAlternate(
+          'Присутствие не подтверждено. Координаты не сохраняются. GPS-ошибка ≠ успешная отметка. Можно отметить визит добровольно.',
         )
       }
       return
     }
     setGeoOffer('idle')
     setGeoHint(null)
-    setPendingCheckIn(null)
+    clearPendingGeo()
     setVisitStep('done')
     setVisitSuccess(
       'demo' in body
@@ -206,16 +232,23 @@ export function VisitorHomePage() {
       | { demo: true }
       | { latitude: number; longitude: number; accuracyMeters: number },
   ) {
+    const isGeo = !('voluntary' in body) && !('demo' in body)
     if (selectedPurpose == null) {
       setPendingCheckIn(body)
+      setPendingGeoCapturedAt(isGeo ? Date.now() : null)
       setGeoOffer('confirm-purpose')
       setVisitStep('purpose')
       setGeoHint(
         'demo' in body
           ? 'Сначала выберите цель (или «Не хочу указывать»), затем подтвердите демо-симуляцию.'
-          : 'Сначала выберите цель визита или «Не хочу указывать».',
+          : isGeo
+            ? 'Сначала выберите цель визита. Если присутствие не подтвердится — будет предложен добровольный путь.'
+            : 'Сначала выберите цель визита или «Не хочу указывать».',
       )
       return
+    }
+    if (isGeo) {
+      setPendingGeoCapturedAt(Date.now())
     }
     void completeCheckIn(body)
   }
@@ -413,8 +446,8 @@ export function VisitorHomePage() {
           <p className="muted">Подбираем события…</p>
         ) : !recs || recs.items.length === 0 ? (
           <p>
-            Пока нечего показать — загляните в{' '}
-            <Link to="/app/events">каталог афиши</Link>.
+            Сейчас нет событий в афише.{' '}
+            <Link to="/app/events">Открыть каталог</Link>
           </p>
         ) : (
           <ul className="rec-list">
@@ -534,6 +567,7 @@ export function VisitorHomePage() {
                 type="button"
                 className="btn"
                 disabled={saving || !canRecord}
+                data-testid="voluntary-checkin"
                 onClick={() => beginCheckIn({ voluntary: true })}
               >
                 Отметить посещение
@@ -577,6 +611,23 @@ export function VisitorHomePage() {
                     ? 'Подтвердить демо-симуляцию'
                     : 'Подтвердить отметку'}
                 </button>
+                {!('voluntary' in pendingCheckIn) && !('demo' in pendingCheckIn) ? (
+                  <div className="actions" style={{ marginTop: '0.75rem' }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled={saving || !canRecord}
+                      data-testid="voluntary-checkin-alternate"
+                      onClick={() =>
+                        offerVoluntaryAlternate(
+                          'Присутствие по GPS ещё не подтверждено. Альтернатива: добровольная отметка без геолокации.',
+                        )
+                      }
+                    >
+                      Отметить посещение без геолокации
+                    </button>
+                  </div>
+                ) : null}
               </div>
             ) : null}
           </li>

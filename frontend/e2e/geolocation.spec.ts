@@ -26,6 +26,17 @@ async function confirmPurposeIfNeeded(page: import('@playwright/test').Page) {
   }
 }
 
+async function voluntaryVisible(page: import('@playwright/test').Page): Promise<boolean> {
+  const primary = page.getByTestId('voluntary-checkin')
+  const alternate = page.getByTestId('voluntary-checkin-alternate')
+  const byName = page.getByRole('button', { name: /Отметить посещение/ })
+  return (
+    (await primary.isVisible().catch(() => false)) ||
+    (await alternate.isVisible().catch(() => false)) ||
+    (await byName.first().isVisible().catch(() => false))
+  )
+}
+
 test.describe('Geolocation check-in (emulated)', () => {
   test('scenario A: inside geofence with good accuracy', async ({ browser }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop-chromium', 'Primary desktop audit')
@@ -45,12 +56,10 @@ test.describe('Geolocation check-in (emulated)', () => {
     await page.waitForTimeout(4000)
 
     const body = await page.locator('body').innerText()
-    const voluntaryVisible = await page
-      .getByRole('button', { name: 'Отметить посещение' })
-      .isVisible()
-      .catch(() => false)
-    const hasVisits = /наблюдаемых визитов/i.test(body)
-    const successFlash = /визит|отметк|посещен/i.test(body)
+    const voluntary = await voluntaryVisible(page)
+    const hasVisits = /наблюдаемых визитов:\s*[1-9]/i.test(body)
+    const successFlash = /визит|отметк|посещен|вероятн/i.test(body)
+    const evidenceOk = hasVisits || /вероятн|присутств/i.test(body)
 
     const shot = path.resolve(process.cwd(), 'qa-results/screenshots/visitor', 'geo-inside.png')
     fs.mkdirSync(path.dirname(shot), { recursive: true })
@@ -60,14 +69,15 @@ test.describe('Geolocation check-in (emulated)', () => {
       emulated: true,
       notRealPhoneGps: true,
       geolocation: { lat: GEOFENCE.lat, lon: GEOFENCE.lon, accuracy: 20 },
+      evidenceLevelOk: evidenceOk,
       hasVisits,
-      voluntaryFallbackShown: voluntaryVisible,
+      voluntaryFallbackShown: voluntary,
       successFlash,
       obs: summarizeObservability(obs),
     })
     expect(
-      hasVisits || voluntaryVisible || successFlash,
-      'Inside geofence should record visit or offer voluntary fallback',
+      evidenceOk || voluntary,
+      'Inside geofence should record presence evidence or offer voluntary alternate',
     ).toBeTruthy()
     await ctx.close()
   })
@@ -82,16 +92,14 @@ test.describe('Geolocation check-in (emulated)', () => {
     const obs = attachObservability(page)
     await page.goto('/app')
     await activatePortraitIfNeeded(page)
-    // Pre-select purpose so check-in can complete the geofence verdict
     await page.getByRole('button', { name: 'Искусство' }).first().click()
     await page.waitForTimeout(600)
     await startCheckInFlow(page)
     await confirmPurposeIfNeeded(page)
     await page.waitForTimeout(5000)
 
-    const voluntary = page.getByRole('button', { name: 'Отметить посещение' })
-    const hint = page.getByText(/вне радиуса|не подтвердила|добровольн|геопроверк|неточно|радиус/i)
-    const voluntaryVisible = await voluntary.isVisible().catch(() => false)
+    const voluntary = await voluntaryVisible(page)
+    const hint = page.getByText(/вне радиуса|не подтвердила|добровольн|геопроверк|неточно|радиус|присутств/i)
     const hintVisible = await hint.first().isVisible().catch(() => false)
     const visitCount = await page.getByText(/Наблюдаемых визитов в профиле:\s*0/i).isVisible().catch(() => false)
 
@@ -99,17 +107,18 @@ test.describe('Geolocation check-in (emulated)', () => {
       scenario: 'outside-geofence',
       emulated: true,
       notRealPhoneGps: true,
-      voluntaryVisible,
+      evidenceLevel: 'outside_or_unconfirmed',
+      voluntaryVisible: voluntary,
+      alternatePathShown: voluntary || hintVisible,
       hintVisible,
       stillZeroVisits: visitCount,
       bodySnippet: (await page.locator('body').innerText()).slice(0, 1200),
       obs: summarizeObservability(obs),
     })
 
-    // Outside: either voluntary offer / hint, or visit still 0 (not silently counted as inside)
     expect(
-      voluntaryVisible || hintVisible || visitCount,
-      'Outside geofence should not silently count a presence visit',
+      voluntary || hintVisible || visitCount,
+      'Outside geofence must show alternate path and not silently count presence',
     ).toBeTruthy()
     await ctx.close()
   })
@@ -143,24 +152,25 @@ test.describe('Geolocation check-in (emulated)', () => {
     await page.waitForTimeout(3000)
 
     const deniedHint = page.getByText(/запрещён|добровольн|геолокац|отказ/i)
-    const voluntary = page.getByRole('button', { name: 'Отметить посещение' })
+    const voluntary = await voluntaryVisible(page)
     const noGeo = page.getByRole('button', { name: 'Без геолокации' })
     const hintOk = await deniedHint.first().isVisible().catch(() => false)
-    const voluntaryOk = await voluntary.isVisible().catch(() => false)
     const noGeoOk = await noGeo.isVisible().catch(() => false)
 
     await writeJsonArtifact('geo-denied.json', {
       scenario: 'permission-denied',
       emulated: true,
       notRealPhoneGps: true,
+      evidenceLevel: 'gps_error_not_success',
       hintOk,
-      voluntaryOk,
+      voluntaryOk: voluntary,
+      alternatePathShown: voluntary || noGeoOk || hintOk,
       noGeoOk,
       obs: summarizeObservability(obs),
     })
 
     await expect(page.getByRole('heading', { name: 'Каждый визит оставляет след' })).toBeVisible()
-    expect(hintOk || voluntaryOk || noGeoOk, 'Deny path must not crash; offer voluntary/no-geo').toBeTruthy()
+    expect(hintOk || voluntary || noGeoOk, 'Deny path must offer voluntary/no-geo alternate').toBeTruthy()
     await ctx.close()
   })
 
@@ -175,22 +185,79 @@ test.describe('Geolocation check-in (emulated)', () => {
     await page.goto('/app')
     await activatePortraitIfNeeded(page)
     await startCheckInFlow(page)
-    await page.waitForTimeout(5000)
-    const voluntary = await page
-      .getByRole('button', { name: 'Отметить посещение' })
-      .isVisible()
-      .catch(() => false)
-    const hint = await page.locator('.visitor-home .muted, .page .muted').allInnerTexts()
+    // Root-cause fix: alternate path must appear even before purpose confirm.
+    await page.waitForTimeout(4000)
+
+    let voluntary = await voluntaryVisible(page)
+    if (!voluntary) {
+      // If purpose gate appeared first, complete it — API should then offer voluntary.
+      await confirmPurposeIfNeeded(page)
+      await page.waitForTimeout(4000)
+      voluntary = await voluntaryVisible(page)
+    }
+
+    const hint = await page.locator('.visitor-home .muted, .page .muted, [data-testid="voluntary-checkin-alternate"]').allInnerTexts()
+    const body = await page.locator('body').innerText()
+    const silentSuccess = /Визит отмечен\. Спасибо/i.test(body) && !voluntary
+
     await writeJsonArtifact('geo-inaccurate.json', {
       scenario: 'poor-accuracy-500m',
       emulated: true,
       notRealPhoneGps: true,
       accuracyMeters: 500,
+      evidenceLevel: 'uncertain_presence',
       voluntaryFallbackShown: voluntary,
+      alternatePathShown: voluntary,
+      silentPresenceSuccess: silentSuccess,
       hints: hint.slice(0, 8),
       obs: summarizeObservability(obs),
     })
+
+    expect(voluntary, '500m accuracy must show voluntary/alternate path (BUG geo)').toBeTruthy()
+    expect(silentSuccess, 'GPS uncertainty must not count as successful real check-in').toBeFalsy()
     await expect(page.getByRole('heading', { name: 'Каждый визит оставляет след' })).toBeVisible()
+    await ctx.close()
+  })
+
+  test('scenario E: timeout → voluntary alternate', async ({ browser }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop-chromium', 'Primary desktop audit')
+    const ctx = await browser.newContext({ permissions: ['geolocation'] })
+    const page = await ctx.newPage()
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'geolocation', {
+        configurable: true,
+        value: {
+          getCurrentPosition: (_ok: PositionCallback, err: PositionErrorCallback) => {
+            window.setTimeout(() => {
+              err({
+                code: 3,
+                message: 'Timeout expired',
+                PERMISSION_DENIED: 1,
+                POSITION_UNAVAILABLE: 2,
+                TIMEOUT: 3,
+              } as GeolocationPositionError)
+            }, 50)
+          },
+          watchPosition: () => 0,
+          clearWatch: () => undefined,
+        },
+      })
+    })
+    await page.goto('/app')
+    await activatePortraitIfNeeded(page)
+    await startCheckInFlow(page)
+    await page.waitForTimeout(3000)
+    const voluntary = await voluntaryVisible(page)
+    const hint = await page.getByText(/таймаут|добровольн|геолокац/i).first().isVisible().catch(() => false)
+    await writeJsonArtifact('geo-timeout.json', {
+      scenario: 'geolocation-timeout',
+      emulated: true,
+      notRealPhoneGps: true,
+      evidenceLevel: 'gps_error_not_success',
+      voluntaryFallbackShown: voluntary,
+      alternatePathShown: voluntary || hint,
+    })
+    expect(voluntary || hint, 'Timeout must offer voluntary alternate').toBeTruthy()
     await ctx.close()
   })
 })

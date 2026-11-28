@@ -128,7 +128,8 @@ export async function waitForPortraitRevision(
 export async function waitForVisitorReady(page: Page): Promise<'guest' | 'activated'> {
   const create = page.getByRole('button', { name: 'Создать мой портрет' })
   const myPortrait = page.getByRole('link', { name: /Мой портрет|Продолжить портрет/ })
-  const active = page.getByText('Профиль активен')
+  // exact:true — Stage 11.2 hero-benefit also contains the same words as a longer sentence.
+  const active = page.getByText('Профиль активен', { exact: true })
   await Promise.race([
     create.waitFor({ state: 'visible', timeout: 45_000 }),
     myPortrait.waitFor({ state: 'visible', timeout: 45_000 }),
@@ -152,6 +153,7 @@ export async function activatePortraitIfNeeded(page: Page): Promise<void> {
   if (state === 'activated') return
 
   const create = page.getByRole('button', { name: 'Создать мой портрет' }).first()
+  await create.waitFor({ state: 'visible', timeout: 45_000 })
   const responsePromise = page.waitForResponse(
     (res) =>
       res.url().includes('/api/visitor') &&
@@ -159,13 +161,13 @@ export async function activatePortraitIfNeeded(page: Page): Promise<void> {
       res.status() < 500,
     { timeout: 45_000 },
   )
-  await create.click()
+  await create.click({ timeout: 45_000 })
   const res = await responsePromise
   if (!res.ok()) {
     throw new Error(`Portrait activate failed: HTTP ${res.status()}`)
   }
   await Promise.race([
-    page.getByText('Профиль активен').waitFor({ state: 'attached', timeout: 45_000 }),
+    page.getByText('Профиль активен', { exact: true }).waitFor({ state: 'attached', timeout: 45_000 }),
     page
       .getByRole('link', { name: /Мой портрет|Продолжить портрет/ })
       .waitFor({ state: 'visible', timeout: 45_000 }),

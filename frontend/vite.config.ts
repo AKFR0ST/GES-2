@@ -7,7 +7,8 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost:8080',
+        // Prefer 127.0.0.1 so Host matches browser Origin host (SameOriginMutationFilter).
+        target: 'http://127.0.0.1:8080',
         changeOrigin: true,
       },
     },

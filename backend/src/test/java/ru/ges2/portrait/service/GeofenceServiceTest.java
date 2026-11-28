@@ -42,6 +42,13 @@ class GeofenceServiceTest {
   }
 
   @Test
+  void centerWith500mAccuracyIsUncertainNotInside() {
+    // Stage 10 repro: accuracy 500m at center with radius 180 → UNCERTAIN (not silent inside).
+    assertThat(service.evaluate(55.7427, 37.6114, 500.0))
+        .isEqualTo(PresenceVerdict.UNCERTAIN);
+  }
+
+  @Test
   void rejectsOutOfRangeCoordinates() {
     assertThatThrownBy(() -> service.evaluate(100.0, 0.0, 5.0))
         .isInstanceOf(ApiException.class)

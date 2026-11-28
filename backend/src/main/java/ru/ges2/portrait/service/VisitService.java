@@ -6,10 +6,12 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import ru.ges2.portrait.config.Ges2Properties;
 import ru.ges2.portrait.domain.ConsentType;
 import ru.ges2.portrait.domain.PresenceVerdict;
@@ -25,7 +27,9 @@ import ru.ges2.portrait.repository.VisitRepository;
 
 /**
  * Observed digital visits: one profile + Moscow calendar date = one visit. Repeat check-ins do not
- * increase the count; stronger evidence may raise the signal, weaker never lowers it.
+ * increase the count; stronger evidence may raise the signal, weaker never lowers it. Concurrent
+ * unique (visitor_id, visit_date) conflicts recover in a fresh transaction after PostgreSQL aborts
+ * the insert transaction.
  */
 @Service
 public class VisitService {
@@ -44,6 +48,8 @@ public class VisitService {
   private final DemoCheckInGate demoCheckInGate;
   private final Ges2Properties properties;
   private final Clock clock;
+  private final TransactionTemplate transactionTemplate;
+  private final TransactionalConflictRecovery conflictRecovery;
 
   public VisitService(
       VisitorService visitorService,
@@ -51,16 +57,21 @@ public class VisitService {
       GeofenceService geofenceService,
       DemoCheckInGate demoCheckInGate,
       Ges2Properties properties,
-      Clock clock) {
+      Clock clock,
+      PlatformTransactionManager transactionManager,
+      TransactionalConflictRecovery conflictRecovery) {
     this.visitorService = visitorService;
     this.visitRepository = visitRepository;
     this.geofenceService = geofenceService;
     this.demoCheckInGate = demoCheckInGate;
     this.properties = properties;
     this.clock = clock;
+    this.transactionTemplate = new TransactionTemplate(transactionManager);
+    // Isolated write TX so a unique conflict does not abort a caller's outer transaction.
+    this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    this.conflictRecovery = conflictRecovery;
   }
 
-  @Transactional
   public VisitResponse checkIn(Optional<UUID> cookieVisitorId, CheckInRequest request) {
     Visitor visitor = visitorService.requireVisitor(cookieVisitorId);
     requirePersonalization(visitor);
@@ -121,7 +132,6 @@ public class VisitService {
    * Jury demo check-in: virtual coords from server geofence center (never client GPS). Evidence is
    * {@link VisitEvidence#DEMO_SIMULATED} — not real presence. Requires demo profile + flag.
    */
-  @Transactional
   public VisitResponse demoCheckIn(Optional<UUID> cookieVisitorId, CheckInRequest request) {
     if (!demoCheckInGate.isAvailable()) {
       throw new ApiException(
@@ -191,9 +201,20 @@ public class VisitService {
    * Upsert an observed visit from a trusted VALIDATED ticket link. Creates EVENT_ATTENDED exactly
    * once via {@link TicketAttendanceService}.
    */
-  @Transactional
   public Visit upsertFromTrustedTicket(UUID visitorId, Instant occurredAt) {
     LocalDate visitDate = occurredAt.atZone(MOSCOW).toLocalDate();
+    try {
+      return transactionTemplate.execute(status -> upsertTicketOnce(visitorId, occurredAt, visitDate));
+    } catch (RuntimeException ex) {
+      if (!TransactionalConflictRecovery.isIntegrityViolation(ex)) {
+        throw ex;
+      }
+      return conflictRecovery.inNewTransaction(
+          () -> resolveTicketAfterConflict(visitorId, visitDate));
+    }
+  }
+
+  private Visit upsertTicketOnce(UUID visitorId, Instant occurredAt, LocalDate visitDate) {
     Optional<Visit> existing = visitRepository.findByVisitorIdAndVisitDate(visitorId, visitDate);
     if (existing.isPresent()) {
       Visit visit = existing.get();
@@ -202,14 +223,21 @@ public class VisitService {
     }
     Visit visit =
         new Visit(UUID.randomUUID(), visitorId, visitDate, occurredAt, VisitEvidence.TICKET_VALIDATED);
-    try {
-      return visitRepository.saveAndFlush(visit);
-    } catch (DataIntegrityViolationException ex) {
-      Visit raced =
-          visitRepository.findByVisitorIdAndVisitDate(visitorId, visitDate).orElseThrow();
-      raiseEvidence(raced, VisitEvidence.TICKET_VALIDATED);
-      return visitRepository.save(raced);
-    }
+    return visitRepository.saveAndFlush(visit);
+  }
+
+  private Visit resolveTicketAfterConflict(UUID visitorId, LocalDate visitDate) {
+    Visit raced =
+        visitRepository
+            .findByVisitorIdAndVisitDate(visitorId, visitDate)
+            .orElseThrow(
+                () ->
+                    new ApiException(
+                        HttpStatus.CONFLICT,
+                        "visit_conflict",
+                        "Конфликт одновременной записи визита"));
+    raiseEvidence(raced, VisitEvidence.TICKET_VALIDATED);
+    return visitRepository.save(raced);
   }
 
   private void requirePersonalization(Visitor visitor) {
@@ -229,6 +257,26 @@ public class VisitService {
       CheckInRequest request) {
     Instant now = clock.instant();
     LocalDate visitDate = LocalDate.now(clock.withZone(MOSCOW));
+    try {
+      return transactionTemplate.execute(
+          status -> persistOnce(visitor, incoming, presence, message, request, now, visitDate));
+    } catch (RuntimeException ex) {
+      if (!TransactionalConflictRecovery.isIntegrityViolation(ex)) {
+        throw ex;
+      }
+      return conflictRecovery.inNewTransaction(
+          () -> resolveVisitAfterConflict(visitor, incoming, presence, message, request, visitDate));
+    }
+  }
+
+  private VisitResponse persistOnce(
+      Visitor visitor,
+      VisitEvidence incoming,
+      String presence,
+      String message,
+      CheckInRequest request,
+      Instant now,
+      LocalDate visitDate) {
     Optional<Visit> existing = visitRepository.findByVisitorIdAndVisitDate(visitor.getId(), visitDate);
 
     if (existing.isPresent()) {
@@ -245,25 +293,31 @@ public class VisitService {
 
     Visit visit = new Visit(UUID.randomUUID(), visitor.getId(), visitDate, now, incoming);
     maybeBindPurpose(visit, request);
-    try {
-      visitRepository.saveAndFlush(visit);
-      return VisitResponse.from(visit, true, presence, message);
-    } catch (DataIntegrityViolationException ex) {
-      Visit raced =
-          visitRepository
-              .findByVisitorIdAndVisitDate(visitor.getId(), visitDate)
-              .orElseThrow(
-                  () ->
-                      new ApiException(
-                          HttpStatus.CONFLICT,
-                          "visit_conflict",
-                          "Конфликт одновременной записи визита"));
-      raiseEvidence(raced, incoming);
-      maybeBindPurpose(raced, request);
-      visitRepository.save(raced);
-      return VisitResponse.from(
-          raced, false, presence, message + " Одновременные отметки сошлись в один визит.");
-    }
+    visitRepository.saveAndFlush(visit);
+    return VisitResponse.from(visit, true, presence, message);
+  }
+
+  private VisitResponse resolveVisitAfterConflict(
+      Visitor visitor,
+      VisitEvidence incoming,
+      String presence,
+      String message,
+      CheckInRequest request,
+      LocalDate visitDate) {
+    Visit raced =
+        visitRepository
+            .findByVisitorIdAndVisitDate(visitor.getId(), visitDate)
+            .orElseThrow(
+                () ->
+                    new ApiException(
+                        HttpStatus.CONFLICT,
+                        "visit_conflict",
+                        "Конфликт одновременной записи визита"));
+    raiseEvidence(raced, incoming);
+    maybeBindPurpose(raced, request);
+    visitRepository.save(raced);
+    return VisitResponse.from(
+        raced, false, presence, message + " Одновременные отметки сошлись в один визит.");
   }
 
   private static boolean raiseEvidence(Visit visit, VisitEvidence incoming) {
