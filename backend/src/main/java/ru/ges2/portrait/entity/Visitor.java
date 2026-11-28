@@ -2,10 +2,13 @@ package ru.ges2.portrait.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import ru.ges2.portrait.domain.VisitorFamiliarity;
 
 @Entity
 @Table(name = "visitors")
@@ -20,6 +23,13 @@ public class Visitor {
 
   @Column(name = "email", length = 320)
   private String email;
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "familiarity", length = 32)
+  private VisitorFamiliarity familiarity;
+
+  @Column(name = "profile_linked_at")
+  private Instant profileLinkedAt;
 
   protected Visitor() {}
 
@@ -43,5 +53,21 @@ public class Visitor {
 
   public void setEmail(String email) {
     this.email = email;
+  }
+
+  public VisitorFamiliarity getFamiliarity() {
+    return familiarity;
+  }
+
+  public void setFamiliarity(VisitorFamiliarity familiarity) {
+    this.familiarity = familiarity;
+  }
+
+  public Instant getProfileLinkedAt() {
+    return profileLinkedAt;
+  }
+
+  public void setProfileLinkedAt(Instant profileLinkedAt) {
+    this.profileLinkedAt = profileLinkedAt;
   }
 }

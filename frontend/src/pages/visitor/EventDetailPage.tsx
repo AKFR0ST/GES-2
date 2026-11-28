@@ -38,7 +38,16 @@ function HeartIcon({ filled }: { filled: boolean }) {
 
 export function EventDetailPage() {
   const { id = '' } = useParams()
-  const { favorites, saving, saveAction, canRecord, demoCheckInEnabled } = useVisitor()
+  const {
+    favorites,
+    saving,
+    saveAction,
+    requestEventAction,
+    canRecord,
+    demoCheckInEnabled,
+    identityStatus,
+    activate,
+  } = useVisitor()
   const [event, setEvent] = useState<CulturalEvent | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [viewRecorded, setViewRecorded] = useState(false)
@@ -110,6 +119,22 @@ export function EventDetailPage() {
         </p>
       ) : null}
 
+      {identityStatus === 'GUEST' ? (
+        <p className="muted" data-testid="guest-event-hint">
+          Чтобы сохранить избранное,{' '}
+          <button
+            type="button"
+            className="btn-text"
+            disabled={saving}
+            data-testid="enable-personalization"
+            onClick={() => void activate()}
+          >
+            включите персонализацию
+          </button>
+          .
+        </p>
+      ) : null}
+
       <div className="actions">
         <button
           type="button"
@@ -118,10 +143,9 @@ export function EventDetailPage() {
           aria-pressed={favorited}
           aria-label={favorited ? 'Убрать из избранного' : 'В избранное'}
           onClick={() =>
-            void saveAction({
-              type: favorited ? 'EVENT_UNFAVORITED' : 'EVENT_FAVORITED',
-              targetId: event.id,
-            })
+            void (favorited
+              ? requestEventAction({ type: 'EVENT_UNFAVORITED', eventId: event.id })
+              : requestEventAction({ type: 'EVENT_FAVORITED', eventId: event.id }))
           }
         >
           <HeartIcon filled={favorited} />
@@ -139,11 +163,7 @@ export function EventDetailPage() {
             className="btn"
             disabled={saving}
             onClick={() =>
-              void saveAction({
-                type: 'EVENT_REGISTERED',
-                targetId: event.id,
-                properties: { demo: true },
-              })
+              void requestEventAction({ type: 'EVENT_REGISTERED', eventId: event.id })
             }
           >
             Записаться
@@ -153,11 +173,7 @@ export function EventDetailPage() {
             className="btn btn-secondary"
             disabled={saving}
             onClick={() =>
-              void saveAction({
-                type: 'EVENT_PURCHASE_INTENT',
-                targetId: event.id,
-                properties: { demo: true },
-              })
+              void requestEventAction({ type: 'EVENT_PURCHASE_INTENT', eventId: event.id })
             }
           >
             Выбрать билет

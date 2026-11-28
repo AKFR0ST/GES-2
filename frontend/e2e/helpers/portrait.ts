@@ -124,16 +124,16 @@ export async function waitForPortraitRevision(
   return (await svg.getAttribute('data-portrait-revision')) ?? ''
 }
 
-/** Open portrait tab (portrait lives only on /app/portrait after Stage 12). */
+/** Open profile tab (Stage 13.2 — portrait lives under /app/profile). */
 export async function goToPortraitTab(page: Page): Promise<void> {
   await page.getByRole('navigation', { name: 'Разделы приложения' }).getByRole('link', {
-    name: 'Портрет',
+    name: 'Профиль',
   }).click()
   await expectPortraitHeading(page)
 }
 
 async function expectPortraitHeading(page: Page): Promise<void> {
-  await page.getByRole('heading', { name: 'Мой портрет' }).waitFor({ state: 'visible', timeout: 20_000 })
+  await page.getByRole('heading', { name: 'Мой профиль' }).waitFor({ state: 'visible', timeout: 20_000 })
 }
 
 /** Wait until visitor bootstrap finished (guest CTA or personalization on). */

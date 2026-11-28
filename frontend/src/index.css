@@ -253,7 +253,7 @@ a {
 
 .app-nav {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0;
   position: fixed;
   left: 50%;
@@ -1180,4 +1180,122 @@ code {
   margin: 0 0 0.75rem;
   color: var(--ges2-mute);
   font-size: 0.95rem;
+}
+
+/* Stage 13.2 — link profile modal + soft prompt */
+.soft-link-prompt {
+  margin: 0.5rem 0 0;
+  padding: 0.75rem 0;
+  border-top: 1px solid #ccc;
+  border-bottom: 1px solid #ccc;
+}
+
+.soft-link-prompt p {
+  margin: 0;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+}
+
+.modal-sheet {
+  width: min(100%, 28rem);
+  max-height: min(92vh, 40rem);
+  overflow: auto;
+  background: #fff;
+  color: #000;
+  border: 1px solid #000;
+  border-bottom: 0;
+  padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
+}
+
+.modal-sheet h2 {
+  margin-top: 0;
+}
+
+.field-label {
+  display: block;
+  margin: 0.75rem 0 0.35rem;
+  font-weight: 600;
+}
+
+.field-input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0.65rem 0.75rem;
+  font: inherit;
+  border: 1px solid #000;
+  background: #fff;
+  color: #000;
+}
+
+.consent-row {
+  display: flex;
+  gap: 0.65rem;
+  align-items: flex-start;
+  margin: 0.9rem 0;
+  font-size: 0.92rem;
+}
+
+.consent-row input {
+  margin-top: 0.2rem;
+  min-width: 1.1rem;
+  min-height: 1.1rem;
+}
+
+.link-familiarity {
+  border: 0;
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+
+.link-familiarity legend {
+  padding: 0;
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+
+.modal-actions {
+  position: sticky;
+  bottom: 0;
+  background: #fff;
+  padding-top: 0.5rem;
+}
+
+.profile-details {
+  margin: 0.75rem 0;
+  border-top: 1px solid #ccc;
+  padding-top: 0.5rem;
+}
+
+.profile-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+
+.btn-selected {
+  background: #000;
+  color: #fff;
+}
+
+@media (min-width: 720px) {
+  .modal-backdrop {
+    align-items: center;
+    padding: 1rem;
+  }
+
+  .modal-sheet {
+    border-bottom: 1px solid #000;
+  }
 }

@@ -8,7 +8,7 @@ import {
 import { useVisitor } from '../../visitor/VisitorContext'
 
 export function EventsPage() {
-  const { events, favorites, saving, saveAction, canRecord } = useVisitor()
+  const { events, favorites, saving, requestEventAction, canRecord } = useVisitor()
   const [filter, setFilter] = useState<EventCategory | 'ALL'>('ALL')
 
   const filtered = useMemo(() => {
@@ -17,9 +17,10 @@ export function EventsPage() {
   }, [events, filter])
 
   async function onFavorite(eventId: string, favorited: boolean) {
-    await saveAction({
+    await requestEventAction({
       type: favorited ? 'EVENT_FAVORITED' : 'EVENT_UNFAVORITED',
-      targetId: eventId,
+      eventId,
+      returnPath: '/app/events',
     })
   }
 

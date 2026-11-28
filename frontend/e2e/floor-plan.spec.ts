@@ -42,7 +42,7 @@ test.describe('Stage 13.1 FloorPlan on /app', () => {
     await expect(page.getByTestId('home-collective-portrait')).toBeVisible()
     await expect(page.getByTestId('create-personal-portrait')).toHaveAttribute(
       'href',
-      '/app/portrait',
+      '/app/profile',
     )
 
     // iframe or fallback must appear (external site may be slow)

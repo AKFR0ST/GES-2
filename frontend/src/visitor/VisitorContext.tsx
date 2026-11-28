@@ -17,13 +17,17 @@ import {
   getCapabilities,
   getVisitor,
   getVisitorStats,
+  linkVisitorProfile,
   listEvents,
   newEventId,
   recordActivity,
   updateConsent,
   updateVisitorContact,
+  visitorStatus,
   type CulturalEvent,
   type VisitCheckResult,
+  type VisitorFamiliarity,
+  type VisitorIdentityStatus,
   type VisitorProfile,
   type VisitorStats,
 } from '../api/client'
@@ -34,9 +38,20 @@ import {
 } from '../portrait/portraitGenerator'
 import { portraitRules } from '../portrait/portraitRules'
 import { localizeVisitorMessage } from './labels'
+import {
+  clearPendingAction,
+  dismissLinkPrompt,
+  isAllowedPendingAction,
+  readPendingAction,
+  wasLinkPromptDismissed,
+  writePendingAction,
+  type PendingAction,
+  type PendingActionType,
+} from './pendingAction'
 
 type VisitorContextValue = {
   visitor: VisitorProfile | null
+  identityStatus: VisitorIdentityStatus
   events: CulturalEvent[]
   stats: VisitorStats | null
   portraitInput: PortraitInput
@@ -55,11 +70,25 @@ type VisitorContextValue = {
     marketingConsent?: boolean
     clearContact?: boolean
   }) => Promise<boolean>
+  linkProfile: (input: {
+    email: string
+    familiarity: VisitorFamiliarity
+    personalDataConsent: boolean
+  }) => Promise<boolean>
   saveAction: (input: {
     type: string
     targetId?: string
     properties?: Record<string, unknown>
     successMessage?: string
+  }) => Promise<boolean>
+  /**
+   * Favorite / register / ticket with soft profile-save prompt for TEMPORARY,
+   * and personalization gate for GUEST. Whitelisted pending resume after link.
+   */
+  requestEventAction: (input: {
+    type: PendingActionType | 'EVENT_UNFAVORITED'
+    eventId: string
+    returnPath?: string
   }) => Promise<boolean>
   checkIn: (body: {
     voluntary?: boolean
@@ -78,6 +107,12 @@ type VisitorContextValue = {
   canRecord: boolean
   /** Server-gated jury simulation; never trust URL/localStorage alone. */
   demoCheckInEnabled: boolean
+  linkModalOpen: boolean
+  openLinkModal: () => void
+  closeLinkModal: () => void
+  softPromptVisible: boolean
+  dismissSoftPrompt: () => void
+  pendingAction: PendingAction | null
 }
 
 const VisitorContext = createContext<VisitorContextValue | null>(null)
@@ -91,10 +126,14 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null)
   const [flash, setFlash] = useState<string | null>(null)
   const [demoCheckInEnabled, setDemoCheckInEnabled] = useState(false)
+  const [linkModalOpen, setLinkModalOpen] = useState(false)
+  const [softPromptVisible, setSoftPromptVisible] = useState(false)
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(() => readPendingAction())
   /** Ignore stale getVisitorStats responses when actions overlap (DEF-02). */
   const statsEpochRef = useRef(0)
   /** Keep last stats-backed portrait across brief stats gaps (SPA), avoid guest flicker. */
   const lastStatsPortraitRef = useRef<PortraitInput | null>(null)
+  const resumeDoneRef = useRef(false)
 
   const applyStats = useCallback(async () => {
     const epoch = ++statsEpochRef.current
@@ -141,7 +180,6 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
     try {
       await activateVisitor()
       await refresh()
-      // Stage 12: no success flash — UI state change is enough.
       setFlash(null)
     } catch (err) {
       setError(
@@ -160,7 +198,6 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
       try {
         await updateConsent('PERSONALIZATION', granted)
         if (!granted) {
-          // Drop cached portrait so revoked consent cannot restore old artwork from React state.
           lastStatsPortraitRef.current = null
           statsEpochRef.current += 1
           setStats(null)
@@ -225,6 +262,39 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
           err instanceof Error
             ? localizeVisitorMessage(err.message)
             : 'Не удалось сохранить контакт',
+        )
+        return false
+      } finally {
+        setSaving(false)
+      }
+    },
+    [visitor],
+  )
+
+  const linkProfile = useCallback(
+    async (input: {
+      email: string
+      familiarity: VisitorFamiliarity
+      personalDataConsent: boolean
+    }) => {
+      if (!visitor?.activated) {
+        setError('Сначала включите персонализацию.')
+        return false
+      }
+      setSaving(true)
+      setError(null)
+      try {
+        const profile = await linkVisitorProfile(input)
+        setVisitor(profile)
+        setLinkModalOpen(false)
+        setSoftPromptVisible(false)
+        setFlash(null)
+        return true
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? localizeVisitorMessage(err.message)
+            : 'Не удалось сохранить профиль',
         )
         return false
       } finally {
@@ -342,11 +412,9 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
           targetId: input.targetId,
           properties: input.properties,
         })
-        // Re-fetch stats after save — epoch guard drops stale overlapping responses (DEF-02).
         await applyStats()
         const profile = await getVisitor()
         setVisitor(profile)
-        // Stage 12: ignore successMessage flash — heart/button state is enough.
         setFlash(null)
         return true
       } catch (err) {
@@ -364,6 +432,103 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
     [visitor, applyStats],
   )
 
+  const maybeShowSoftPrompt = useCallback(() => {
+    if (wasLinkPromptDismissed()) return
+    setSoftPromptVisible(true)
+  }, [])
+
+  const requestEventAction = useCallback(
+    async (input: {
+      type: PendingActionType | 'EVENT_UNFAVORITED'
+      eventId: string
+      returnPath?: string
+    }) => {
+      const status = visitorStatus(visitor)
+      const returnPath = input.returnPath ?? `/app/events/${input.eventId}`
+
+      if (input.type === 'EVENT_UNFAVORITED') {
+        if (!canRecordPersonal(visitor)) {
+          setError('Сначала включите персонализацию.')
+          return false
+        }
+        return saveAction({ type: 'EVENT_UNFAVORITED', targetId: input.eventId })
+      }
+
+      if (!isAllowedPendingAction(input.type)) {
+        return false
+      }
+
+      if (status === 'GUEST') {
+        const pending: PendingAction = {
+          type: input.type,
+          eventId: input.eventId,
+          returnPath,
+        }
+        writePendingAction(pending)
+        setPendingAction(pending)
+        setError('Включите персонализацию, чтобы сохранить действие.')
+        return false
+      }
+
+      if (!canRecordPersonal(visitor)) {
+        setError('Сначала включите персонализацию.')
+        return false
+      }
+
+      const ok = await saveAction({
+        type: input.type,
+        targetId: input.eventId,
+        properties: input.type === 'EVENT_FAVORITED' ? undefined : { demo: true },
+      })
+      if (!ok) return false
+
+      if (status === 'TEMPORARY') {
+        const pending: PendingAction = {
+          type: input.type,
+          eventId: input.eventId,
+          returnPath,
+        }
+        // Action already done — keep pending only as resume marker for navigation after link.
+        writePendingAction(pending)
+        setPendingAction(pending)
+        maybeShowSoftPrompt()
+      }
+      return true
+    },
+    [visitor, saveAction, maybeShowSoftPrompt],
+  )
+
+  // After LINKED, resume a pending action once if it was stored before the action ran (guest path).
+  useEffect(() => {
+    if (resumeDoneRef.current) return
+    if (visitorStatus(visitor) !== 'LINKED') return
+    const pending = readPendingAction()
+    if (!pending) return
+    resumeDoneRef.current = true
+    setPendingAction(pending)
+
+    void (async () => {
+      // Favorites/register may already be recorded for TEMPORARY→LINKED; only fill gaps.
+      const currentFavs = new Set(stats?.favoriteIds ?? [])
+      if (pending.type === 'EVENT_FAVORITED' && currentFavs.has(pending.eventId)) {
+        clearPendingAction()
+        setPendingAction(null)
+        return
+      }
+      if (pending.type === 'EVENT_FAVORITED' || pending.type === 'EVENT_REGISTERED' || pending.type === 'EVENT_PURCHASE_INTENT') {
+        if (pending.type !== 'EVENT_FAVORITED' || !currentFavs.has(pending.eventId)) {
+          await saveAction({
+            type: pending.type,
+            targetId: pending.eventId,
+            properties: pending.type === 'EVENT_FAVORITED' ? undefined : { demo: true },
+          })
+        }
+      }
+      clearPendingAction()
+      setPendingAction(null)
+    })()
+  }, [visitor, stats, saveAction])
+
   const personalizationOn = Boolean(visitor?.activated && visitor.consents.PERSONALIZATION)
 
   const portraitInput: PortraitInput = useMemo(() => {
@@ -375,15 +540,12 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
         visits: stats.visits,
       }
     }
-    // SPA: reuse last stats portrait while a refetch is in flight (only while consent holds).
     if (personalizationOn && lastStatsPortraitRef.current) {
       return lastStatsPortraitRef.current
     }
-    // Activated with personalization, stats pending — personal seed, empty canvas (Stage 12).
     if (personalizationOn && visitor?.id) {
       return pendingPersonalPortraitInput(visitor.id)
     }
-    // Guest / revoked consent → empty white canvas (never restore cached artwork).
     return guestPortraitInput(portraitRules.guestSeed)
   }, [stats, visitor, personalizationOn])
 
@@ -397,7 +559,6 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
       }
       return
     }
-    // Clear on guest, revoked personalization, or missing stats after revoke.
     if (!personalizationOn) {
       lastStatsPortraitRef.current = null
     }
@@ -405,9 +566,11 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
 
   const favorites = useMemo(() => new Set(stats?.favoriteIds ?? []), [stats])
   const canRecord = canRecordPersonal(visitor)
+  const identityStatus = visitorStatus(visitor)
 
   const value: VisitorContextValue = {
     visitor,
+    identityStatus,
     events,
     stats,
     portraitInput,
@@ -422,13 +585,28 @@ export function VisitorProvider({ children }: { children: ReactNode }) {
     setPersonalization,
     setGeolocationConsent,
     updateContact,
+    linkProfile,
     saveAction,
+    requestEventAction,
     checkIn,
     demoCheckIn,
     checkOut,
     favorites,
     canRecord,
     demoCheckInEnabled,
+    linkModalOpen,
+    openLinkModal: () => setLinkModalOpen(true),
+    closeLinkModal: () => {
+      setLinkModalOpen(false)
+      dismissLinkPrompt()
+      setSoftPromptVisible(false)
+    },
+    softPromptVisible,
+    dismissSoftPrompt: () => {
+      dismissLinkPrompt()
+      setSoftPromptVisible(false)
+    },
+    pendingAction,
   }
 
   return <VisitorContext.Provider value={value}>{children}</VisitorContext.Provider>

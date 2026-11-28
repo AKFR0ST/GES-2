@@ -1,0 +1,25 @@
+databaseChangeLog:
+  - changeSet:
+      id: 005-visitor-profile-link
+      author: stage-13-2
+      changes:
+        - addColumn:
+            tableName: visitors
+            columns:
+              - column:
+                  name: familiarity
+                  type: varchar(32)
+                  constraints:
+                    nullable: true
+              - column:
+                  name: profile_linked_at
+                  type: timestamptz
+                  constraints:
+                    nullable: true
+        - update:
+            tableName: app_meta
+            columns:
+              - column:
+                  name: meta_value
+                  value: "5"
+            where: meta_key = 'schema_stage'

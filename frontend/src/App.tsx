@@ -8,8 +8,7 @@ import { AppLayout } from './pages/visitor/AppLayout'
 import { ArtworkPage } from './pages/visitor/ArtworkPage'
 import { EventDetailPage } from './pages/visitor/EventDetailPage'
 import { EventsPage } from './pages/visitor/EventsPage'
-import { FavoritesPage } from './pages/visitor/FavoritesPage'
-import { PortraitPage } from './pages/visitor/PortraitPage'
+import { ProfilePage } from './pages/visitor/ProfilePage'
 import { VisitorHomePage } from './pages/visitor/VisitorHomePage'
 
 export default function App() {
@@ -54,8 +53,12 @@ export default function App() {
             <Route path="events" element={<EventsPage />} />
             <Route path="events/:id" element={<EventDetailPage />} />
             <Route path="artworks/:id" element={<ArtworkPage />} />
-            <Route path="portrait" element={<PortraitPage />} />
-            <Route path="favorites" element={<FavoritesPage />} />
+            <Route path="profile" element={<ProfilePage />} />
+            <Route path="portrait" element={<Navigate to="/app/profile" replace />} />
+            <Route
+              path="favorites"
+              element={<Navigate to="/app/profile?section=favorites" replace />}
+            />
           </Route>
           <Route path="/canvas/live" element={<CanvasLivePage />} />
           <Route path="/canvas" element={<CanvasPage />} />

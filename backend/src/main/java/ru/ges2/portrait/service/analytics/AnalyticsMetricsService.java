@@ -21,6 +21,7 @@ import ru.ges2.portrait.config.Ges2Properties;
 import ru.ges2.portrait.domain.ActivityType;
 import ru.ges2.portrait.domain.VisitEvidence;
 import ru.ges2.portrait.domain.VisitGoal;
+import ru.ges2.portrait.domain.VisitorFamiliarity;
 import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse;
 import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.CounterMetrics;
 import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.DailySeriesPoint;
@@ -28,13 +29,17 @@ import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.DataQuality;
 import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.DigitalCoverage;
 import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.DigitalVisitMetrics;
 import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.DwellMetrics;
+import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.FamiliarityMetrics;
 import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.GoalMetrics;
 import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.InsightTemplate;
 import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.InterestMetrics;
+import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.LinkFunnelMetrics;
 import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.PopularEventMetric;
 import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.SegmentMetric;
 import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.TicketEventMetrics;
 import ru.ges2.portrait.dto.analytics.AnalyticsMetricsResponse.UniquePhysicalVisitors;
+import ru.ges2.portrait.entity.Visitor;
+import ru.ges2.portrait.repository.VisitorRepository;
 import ru.ges2.portrait.entity.Activity;
 import ru.ges2.portrait.entity.CulturalEvent;
 import ru.ges2.portrait.entity.SensorReading;
@@ -61,6 +66,7 @@ public class AnalyticsMetricsService {
   private final TicketRecordRepository ticketRecordRepository;
   private final ActivityRepository activityRepository;
   private final CulturalEventRepository eventRepository;
+  private final VisitorRepository visitorRepository;
   private final SegmentAnalyticsService segmentAnalyticsService;
   private final ResearchCalibrationService researchCalibrationService;
   private final Ges2Properties properties;
@@ -72,6 +78,7 @@ public class AnalyticsMetricsService {
       TicketRecordRepository ticketRecordRepository,
       ActivityRepository activityRepository,
       CulturalEventRepository eventRepository,
+      VisitorRepository visitorRepository,
       SegmentAnalyticsService segmentAnalyticsService,
       ResearchCalibrationService researchCalibrationService,
       Ges2Properties properties,
@@ -81,6 +88,7 @@ public class AnalyticsMetricsService {
     this.ticketRecordRepository = ticketRecordRepository;
     this.activityRepository = activityRepository;
     this.eventRepository = eventRepository;
+    this.visitorRepository = visitorRepository;
     this.segmentAnalyticsService = segmentAnalyticsService;
     this.researchCalibrationService = researchCalibrationService;
     this.properties = properties;
@@ -133,6 +141,8 @@ public class AnalyticsMetricsService {
         buildInsights(digital, counter, goals, coverage, uniquePhysical, quality);
     List<SegmentMetric> segments =
         includeSegments ? segmentAnalyticsService.build(period, realVisits) : List.of();
+    FamiliarityMetrics familiarity = buildFamiliarity();
+    LinkFunnelMetrics linkFunnel = buildLinkFunnel(period);
 
     return new AnalyticsMetricsResponse(
         period.from().toString(),
@@ -150,7 +160,49 @@ public class AnalyticsMetricsService {
         popular,
         quality,
         insights,
-        segments);
+        segments,
+        familiarity,
+        linkFunnel);
+  }
+
+  private FamiliarityMetrics buildFamiliarity() {
+    Map<String, Long> amongLinked = new LinkedHashMap<>();
+    for (VisitorFamiliarity value : VisitorFamiliarity.values()) {
+      amongLinked.put(value.name(), 0L);
+    }
+    amongLinked.put("UNSET", 0L);
+    List<Visitor> linked = visitorRepository.findByProfileLinkedAtIsNotNull();
+    for (Visitor visitor : linked) {
+      String key = visitor.getFamiliarity() == null ? "UNSET" : visitor.getFamiliarity().name();
+      amongLinked.merge(key, 1L, Long::sum);
+    }
+    return new FamiliarityMetrics(
+        amongLinked,
+        linked.size(),
+        "Familiarity is self-reported at link-profile time among LINKED cookie profiles only. "
+            + "Not the physical audience. Legacy emails without profile_linked_at are excluded.");
+  }
+
+  private LinkFunnelMetrics buildLinkFunnel(AnalyticsPeriod period) {
+    long temporary = visitorRepository.countByProfileLinkedAtIsNull();
+    long linked = visitorRepository.countByProfileLinkedAtIsNotNull();
+    long activatedInPeriod =
+        visitorRepository.countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(
+            period.startInclusive(), period.endExclusive());
+    long linkedInPeriod =
+        visitorRepository.countByProfileLinkedAtGreaterThanEqualAndProfileLinkedAtLessThan(
+            period.startInclusive(), period.endExclusive());
+    Double rate =
+        activatedInPeriod == 0 ? null : (double) linkedInPeriod / (double) activatedInPeriod;
+    return new LinkFunnelMetrics(
+        temporary,
+        linked,
+        activatedInPeriod,
+        linkedInPeriod,
+        rate,
+        "TEMPORARY/LINKED are browser cookie profiles, not unique people. "
+            + "linkRateAmongActivatedInPeriod = linkedInPeriod / activatedInPeriod for this Moscow window. "
+            + "Demo-simulated visits stay out of operational presence KPIs; this funnel is digital-only.");
   }
 
   private CounterMetrics buildCounter(

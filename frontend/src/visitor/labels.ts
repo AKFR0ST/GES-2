@@ -42,6 +42,7 @@ export const CONSENT_LABELS: Record<string, string> = {
   PERSONALIZATION: 'Персонализация',
   GEOLOCATION: 'Геолокация',
   MARKETING: 'Подписка на подборки',
+  PERSONAL_DATA: 'Персональные данные',
 }
 
 export function consentLabel(type: string): string {
