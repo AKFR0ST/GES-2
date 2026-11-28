@@ -13,5 +13,15 @@ public record AiInsightsResponse(
     String error,
     boolean gigachatConfigured) {
 
-  public record Observation(String title, String body, boolean marketingHypothesis) {}
+  /**
+   * Structured observation. GigaChat may rephrase text fields; it must not invent numeric basis.
+   */
+  public record Observation(
+      String title,
+      String observation,
+      String numericBasis,
+      String dataLimitation,
+      String proposedAction,
+      String hypothesisCheck,
+      boolean marketingHypothesis) {}
 }

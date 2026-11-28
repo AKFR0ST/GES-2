@@ -51,6 +51,11 @@ import ru.ges2.portrait.service.ResearchCalibrationService;
 @Service
 public class AnalyticsMetricsService {
 
+  static final String ATTRIBUTION_RULE =
+      "BUG-13: whole sensor interval attributed to Moscow calendar day of interval_start "
+          + "(dashboard period totals, daily series, and collective canvas). "
+          + "Never counted fully in multiple adjacent periods. Missing readings ≠ zero visitors.";
+
   private final VisitRepository visitRepository;
   private final SensorReadingRepository sensorReadingRepository;
   private final TicketRecordRepository ticketRecordRepository;
@@ -90,8 +95,18 @@ public class AnalyticsMetricsService {
     List<Visit> visits =
         visitRepository.findByVisitDateGreaterThanEqualAndVisitDateLessThanEqualOrderByVisitDateAsc(
             period.from(), period.to());
-    List<SensorReading> sensors =
+    List<SensorReading> overlapping =
         sensorReadingRepository.findOverlappingPeriod(period.startInclusive(), period.endExclusive());
+    // BUG-13: attribute every interval to its Moscow start day — same rule as canvas / day series.
+    List<SensorReading> attributed = new ArrayList<>();
+    int outside = 0;
+    for (SensorReading reading : overlapping) {
+      if (period.containsVisitDate(moscowStartDay(reading))) {
+        attributed.add(reading);
+      } else {
+        outside++;
+      }
+    }
     List<TicketRecord> tickets =
         ticketRecordRepository.findInPeriod(period.startInclusive(), period.endExclusive());
     List<Activity> activities =
@@ -101,19 +116,21 @@ public class AnalyticsMetricsService {
     List<Visit> realVisits = realPresenceVisits(visits);
     List<Visit> demoSimulated = demoSimulatedVisits(visits);
 
-    CounterMetrics counter = buildCounter(sensors, calibration);
+    CounterMetrics counter = buildCounter(attributed, calibration, outside);
     DigitalVisitMetrics digital = buildDigital(realVisits, demoSimulated, period);
     UniquePhysicalVisitors uniquePhysical = buildUniquePhysical(counter, calibration);
-    DigitalCoverage coverage = buildCoverage(digital.observedVisits(), counter, realVisits);
+    List<DailySeriesPoint> series = buildSeries(period, realVisits, attributed);
+    DigitalCoverage coverage = buildCoverage(period, realVisits, series, counter);
     GoalMetrics goals = buildGoals(realVisits, counter);
     List<TicketEventMetrics> ticketMetrics = buildTickets(tickets);
     InterestMetrics interest = buildInterest(activities);
     DwellMetrics dwell = buildDwell(realVisits);
-    List<DailySeriesPoint> series = buildSeries(period, realVisits, sensors);
     List<PopularEventMetric> popular = buildPopularEvents(activities);
     DataQuality quality =
-        buildQuality(period, sensors, tickets, realVisits, demoSimulated, goals, calibration, counter);
-    List<InsightTemplate> insights = buildInsights(digital, counter, goals, coverage, uniquePhysical);
+        buildQuality(
+            period, attributed, tickets, realVisits, demoSimulated, goals, calibration, counter, outside);
+    List<InsightTemplate> insights =
+        buildInsights(digital, counter, goals, coverage, uniquePhysical, quality);
     List<SegmentMetric> segments =
         includeSegments ? segmentAnalyticsService.build(period, realVisits) : List.of();
 
@@ -137,7 +154,9 @@ public class AnalyticsMetricsService {
   }
 
   private CounterMetrics buildCounter(
-      List<SensorReading> sensors, Optional<ResearchCalibration> calibration) {
+      List<SensorReading> sensors,
+      Optional<ResearchCalibration> calibration,
+      int intervalsAttributedOutsidePeriod) {
     if (sensors.isEmpty()) {
       return new CounterMetrics(
           null,
@@ -147,13 +166,23 @@ public class AnalyticsMetricsService {
           null,
           false,
           false,
-          "No counter intervals in period — raw entrances unavailable (null, not 0).",
-          false);
+          "No counter intervals with start day in period — raw entrances unavailable (null, not 0). "
+              + ATTRIBUTION_RULE
+              + (intervalsAttributedOutsidePeriod > 0
+                  ? " "
+                      + intervalsAttributedOutsidePeriod
+                      + " overlapping interval(s) attributed outside this period."
+                  : ""),
+          false,
+          0,
+          false,
+          intervalsAttributedOutsidePeriod);
     }
     long raw = 0;
     boolean overlap = false;
     Map<String, List<SensorReading>> bySource =
-        sensors.stream().collect(Collectors.groupingBy(SensorReading::getSource, LinkedHashMap::new, Collectors.toList()));
+        sensors.stream()
+            .collect(Collectors.groupingBy(SensorReading::getSource, LinkedHashMap::new, Collectors.toList()));
     for (List<SensorReading> group : bySource.values()) {
       Instant prevEnd = null;
       for (SensorReading reading : group) {
@@ -167,20 +196,36 @@ public class AnalyticsMetricsService {
       }
     }
 
+    int sourceCount = bySource.size();
+    boolean multiSource = sourceCount > 1;
+
     boolean emulator = calibration.map(ResearchCalibration::emulator).orElse(true);
     Double p = calibration.map(ResearchCalibration::missedEntryShareP).orElse(null);
     Double pMin = calibration.map(ResearchCalibration::missedEntrySharePMin).orElse(null);
     Double pMax = calibration.map(ResearchCalibration::missedEntrySharePMax).orElse(null);
     String nature = calibration.map(ResearchCalibration::errorNature).orElse(null);
 
-    // Without real (non-emulator) calibration keep raw separate; demo may still show marked correction.
     boolean demoMarked = emulator || calibration.isEmpty();
     var result = CounterCorrectionMath.compute(raw, p, pMin, pMax, nature, demoMarked);
-    String note = result.note();
+    String note = result.note() + " " + ATTRIBUTION_RULE;
     if (overlap) {
       note =
           note
               + " Interval overlap detected within a source — sum is of imported interval keys; treat with caution.";
+    }
+    if (multiSource) {
+      note =
+          note
+              + " Multiple sources ("
+              + sourceCount
+              + ") summed with labels — not auto-merged as alternate measures of the same entrance.";
+    }
+    if (intervalsAttributedOutsidePeriod > 0) {
+      note =
+          note
+              + " "
+              + intervalsAttributedOutsidePeriod
+              + " overlapping interval(s) start outside period and are excluded here.";
     }
     return new CounterMetrics(
         result.rawEntrances(),
@@ -191,7 +236,10 @@ public class AnalyticsMetricsService {
         result.applied(),
         result.demoMarked(),
         note,
-        overlap);
+        overlap,
+        sourceCount,
+        multiSource,
+        intervalsAttributedOutsidePeriod);
   }
 
   private static List<Visit> realPresenceVisits(List<Visit> visits) {
@@ -200,6 +248,10 @@ public class AnalyticsMetricsService {
 
   private static List<Visit> demoSimulatedVisits(List<Visit> visits) {
     return visits.stream().filter(v -> v.getEvidence() == VisitEvidence.DEMO_SIMULATED).toList();
+  }
+
+  private static LocalDate moscowStartDay(SensorReading reading) {
+    return reading.getIntervalStart().atZone(AnalyticsPeriod.MOSCOW).toLocalDate();
   }
 
   private DigitalVisitMetrics buildDigital(
@@ -217,7 +269,6 @@ public class AnalyticsMetricsService {
       evidence.merge(visit.getEvidence().name(), 1L, Long::sum);
     }
     long unique = profiles.size();
-    // Repeat share from real visits only — DEMO_SIMULATED must not inflate operational KPIs.
     Map<UUID, Set<LocalDate>> daysByVisitor = new LinkedHashMap<>();
     for (Visit visit : realVisits) {
       daysByVisitor
@@ -233,9 +284,13 @@ public class AnalyticsMetricsService {
         evidence,
         demoSimulated.size(),
         "Observed digital visits exclude DEMO_SIMULATED from operational KPIs (one profile + Moscow day). "
-            + "demoSimulatedVisits are jury simulations — not real physical presence. "
+            + "demoSimulatedVisits are Stage 11.1 jury simulations — labeled DEMO, not real physical presence. "
             + "SELF_REPORTED/PROBABLE_PRESENCE are weaker than TICKET_VALIDATED. "
-            + "DEMO_SIMULATED never raises real-presence confidence.");
+            + "DEMO_SIMULATED never raises real-presence confidence. Period "
+            + period.from()
+            + ".."
+            + period.to()
+            + ".");
   }
 
   private UniquePhysicalVisitors buildUniquePhysical(
@@ -250,6 +305,14 @@ public class AnalyticsMetricsService {
           null,
           "Недостаточно данных",
           "Unique physical visitors require a justified average visit frequency for a comparable period. Cookies/app sample are not substituted.");
+    }
+    if (counter.multiSourceUnmerged()) {
+      return new UniquePhysicalVisitors(
+          null,
+          freq,
+          "Недостаточно данных",
+          "Multiple counter sources without linkage — no fake merged unique-physical estimate. "
+              + counter.note());
     }
     Double denominator =
         counter.correctedEstimate() != null
@@ -269,41 +332,107 @@ public class AnalyticsMetricsService {
         "corrected_or_raw / avgVisitFrequency. Frequency must be justified for a comparable period.");
   }
 
-  private DigitalCoverage buildCoverage(long observedVisits, CounterMetrics counter, List<Visit> visits) {
-    Double estimated =
-        counter.correctedEstimate() != null
-            ? counter.correctedEstimate()
-            : (counter.rawEntrances() == null ? null : counter.rawEntrances().doubleValue());
-    if (estimated == null) {
+  private DigitalCoverage buildCoverage(
+      AnalyticsPeriod period,
+      List<Visit> realVisits,
+      List<DailySeriesPoint> series,
+      CounterMetrics counter) {
+    int daysInPeriod = (int) period.from().until(period.to()).getDays() + 1;
+    int daysCovered =
+        (int) series.stream().filter(p -> p.rawEntrances() != null).count();
+    String coverageQuality =
+        daysCovered == 0 ? "NONE" : (daysCovered >= daysInPeriod ? "FULL" : "PARTIAL");
+
+    if (counter.multiSourceUnmerged()) {
       return new DigitalCoverage(
           null,
           "UNAVAILABLE",
           false,
-          "Denominator unavailable — coverage is null, not 0%. Requires suitable counter coverage for the same period.");
+          "Source linkage unknown across multiple counters — coverage ratio withheld (no fake merged denominator). "
+              + "Period coverage quality: "
+              + coverageQuality
+              + " ("
+              + daysCovered
+              + "/"
+              + daysInPeriod
+              + ").",
+          coverageQuality,
+          null,
+          null);
     }
-    if (estimated <= 0) {
+
+    long comparableVisits = 0;
+    long comparableEntrances = 0;
+    for (DailySeriesPoint point : series) {
+      if (point.rawEntrances() != null) {
+        comparableVisits += point.observedVisits();
+        comparableEntrances += point.rawEntrances();
+      }
+    }
+
+    Double estimatedFlow = null;
+    if (comparableEntrances > 0) {
+      // Prefer comparable days only; apply same correction factor as period counter when present.
+      if (counter.correctedEstimate() != null
+          && counter.rawEntrances() != null
+          && counter.rawEntrances() > 0) {
+        double factor = counter.correctedEstimate() / counter.rawEntrances().doubleValue();
+        estimatedFlow = comparableEntrances * factor;
+      } else {
+        estimatedFlow = (double) comparableEntrances;
+      }
+    }
+
+    if (estimatedFlow == null || estimatedFlow <= 0) {
       return new DigitalCoverage(
           null,
           "UNAVAILABLE",
           false,
-          "Non-positive estimated visits — coverage unavailable (null, not 0%).");
+          "Denominator unavailable — coverage is null, not 0%. Missing sensor readings ≠ zero visitors. "
+              + "Period coverage quality: "
+              + coverageQuality
+              + " ("
+              + daysCovered
+              + "/"
+              + daysInPeriod
+              + ").",
+          coverageQuality,
+          daysCovered == 0 ? null : comparableVisits,
+          null);
     }
-    // Proxy: one observed digital visit per profile per Moscow day vs estimated entrances.
-    double ratio = observedVisits / estimated;
+
+    double ratio = comparableVisits / estimatedFlow;
     boolean anomaly = ratio > 1.0;
+    boolean preliminary = !"FULL".equals(coverageQuality);
+    String status = anomaly ? "ANOMALY" : (preliminary ? "PRELIMINARY" : "OK");
     long weak =
-        visits.stream()
+        realVisits.stream()
             .filter(
                 v ->
                     v.getEvidence() == VisitEvidence.SELF_REPORTED
                         || v.getEvidence() == VisitEvidence.PROBABLE_PRESENCE)
             .count();
     String note =
-        "Comparable only with suitable counter coverage for the same period. One-day/profile rule is a proxy. Weak self-report/geo evidence count="
+        "Coverage uses comparable days only (digital visits on days with counter attribution / estimated flow on those days). "
+            + "Numerator="
+            + comparableVisits
+            + ", denominator≈"
+            + String.format(Locale.ROOT, "%.1f", estimatedFlow)
+            + ". Period coverage quality: "
+            + coverageQuality
+            + " ("
+            + daysCovered
+            + "/"
+            + daysInPeriod
+            + "). Weak evidence count="
             + weak
-            + ". Incomparability is not hidden."
+            + "."
+            + (preliminary
+                ? " Partial sensor coverage — marked PRELIMINARY; do not treat as full-period physical comparison."
+                : "")
             + (anomaly ? " Coverage >100% marked as anomaly (not clamped)." : "");
-    return new DigitalCoverage(ratio, anomaly ? "ANOMALY" : "OK", anomaly, note);
+    return new DigitalCoverage(
+        ratio, status, anomaly, note, coverageQuality, comparableVisits, estimatedFlow);
   }
 
   private GoalMetrics buildGoals(List<Visit> visits, CounterMetrics counter) {
@@ -322,12 +451,15 @@ public class AnalyticsMetricsService {
         known++;
       }
     }
+    long denom = visits.size();
+    Double leisureShare = denom == 0 ? null : dist.getOrDefault("LEISURE", 0L) / (double) denom;
+    Double unknownShare = denom == 0 ? null : unknown / (double) denom;
     Double share = null;
     Double estimated =
         counter.correctedEstimate() != null
             ? counter.correctedEstimate()
             : (counter.rawEntrances() == null ? null : counter.rawEntrances().doubleValue());
-    if (estimated != null && estimated > 0 && !visits.isEmpty()) {
+    if (estimated != null && estimated > 0 && !visits.isEmpty() && !counter.multiSourceUnmerged()) {
       share = known / estimated;
     }
     boolean demo = properties.getAnalytics().isDemoGoals();
@@ -337,11 +469,16 @@ public class AnalyticsMetricsService {
         unknown,
         share,
         demo,
-        "Only visit-linked primary goals; empty purpose → UNKNOWN. Online intents (PURPOSE_SELECTED without visit bind) are not mixed in. "
+        "Only visit-linked primary goals among observed digital visits; empty purpose → UNKNOWN. "
+            + "leisureShareAmongObserved / unknownShareAmongObserved use denominator=observedVisits (digital sample) — "
+            + "never present as whole physical audience share. Online intents (PURPOSE_SELECTED without visit bind) are not mixed in. "
             + (demo
                 ? "Goal vocabulary (ART/LEISURE/…) is temporary DEMO until case-owner data."
                 : "Goal vocabulary from case-owner config.")
-            + " Family composition ≠ goal. shareOfEstimatedFlow is recorded known goals vs estimated total flow when comparable.");
+            + " Family composition ≠ goal.",
+        leisureShare,
+        unknownShare,
+        denom);
   }
 
   private List<TicketEventMetrics> buildTickets(List<TicketRecord> tickets) {
@@ -425,7 +562,7 @@ public class AnalyticsMetricsService {
   }
 
   private List<DailySeriesPoint> buildSeries(
-      AnalyticsPeriod period, List<Visit> visits, List<SensorReading> sensors) {
+      AnalyticsPeriod period, List<Visit> visits, List<SensorReading> attributedSensors) {
     Map<LocalDate, Long> visitCounts = new TreeMap<>();
     Map<LocalDate, Long> entranceCounts = new TreeMap<>();
     for (LocalDate d = period.from(); !d.isAfter(period.to()); d = d.plusDays(1)) {
@@ -435,30 +572,15 @@ public class AnalyticsMetricsService {
     for (Visit visit : visits) {
       visitCounts.merge(visit.getVisitDate(), 1L, Long::sum);
     }
-    for (SensorReading reading : sensors) {
-      LocalDate startDay = reading.getIntervalStart().atZone(AnalyticsPeriod.MOSCOW).toLocalDate();
-      LocalDate endDay =
-          reading.getIntervalEnd().minusNanos(1).atZone(AnalyticsPeriod.MOSCOW).toLocalDate();
-      if (endDay.isBefore(startDay)) {
-        endDay = startDay;
-      }
-      // Attribute entrances to the Moscow day of interval start (non-overlapping agreed intervals).
-      LocalDate day = startDay;
-      if (period.containsVisitDate(day)) {
-        Long current = entranceCounts.get(day);
-        entranceCounts.put(day, (current == null ? 0L : current) + reading.getEntrances());
-      } else if (period.containsVisitDate(endDay)) {
-        Long current = entranceCounts.get(endDay);
-        entranceCounts.put(endDay, (current == null ? 0L : current) + reading.getEntrances());
-      }
-    }
-    // Mark days with no sensor rows as null entrances (not 0).
     Set<LocalDate> daysWithSensors = new LinkedHashSet<>();
-    for (SensorReading reading : sensors) {
-      LocalDate day = reading.getIntervalStart().atZone(AnalyticsPeriod.MOSCOW).toLocalDate();
-      if (period.containsVisitDate(day)) {
-        daysWithSensors.add(day);
+    for (SensorReading reading : attributedSensors) {
+      LocalDate day = moscowStartDay(reading);
+      if (!period.containsVisitDate(day)) {
+        continue;
       }
+      daysWithSensors.add(day);
+      Long current = entranceCounts.get(day);
+      entranceCounts.put(day, (current == null ? 0L : current) + reading.getEntrances());
     }
     for (LocalDate d : entranceCounts.keySet()) {
       if (!daysWithSensors.contains(d)) {
@@ -476,7 +598,6 @@ public class AnalyticsMetricsService {
 
   private List<PopularEventMetric> buildPopularEvents(List<Activity> activities) {
     Map<String, long[]> counts = new LinkedHashMap<>();
-    // Favorites: current-state membership per visitor+event within the period sample.
     Map<String, Boolean> favoriteState = new LinkedHashMap<>();
     for (Activity activity : activities) {
       if (activity.getTargetId() == null) {
@@ -517,7 +638,6 @@ public class AnalyticsMetricsService {
     return counts.entrySet().stream()
         .sorted(
             (a, b) -> {
-              // VIEW 1 < FAVORITE 2 < REGISTER/PURCHASE 3 < ATTENDED 5
               long sa =
                   a.getValue()[0]
                       + 2L * a.getValue()[1]
@@ -559,7 +679,8 @@ public class AnalyticsMetricsService {
       List<Visit> demoSimulated,
       GoalMetrics goals,
       Optional<ResearchCalibration> calibration,
-      CounterMetrics counter) {
+      CounterMetrics counter,
+      int intervalsAttributedOutsidePeriod) {
     Set<String> sources = new LinkedHashSet<>();
     sources.addAll(sensorReadingRepository.findDistinctSources());
     sources.addAll(ticketRecordRepository.findDistinctSources());
@@ -570,11 +691,13 @@ public class AnalyticsMetricsService {
     int daysInPeriod = (int) period.from().until(period.to()).getDays() + 1;
     Set<LocalDate> covered = new LinkedHashSet<>();
     for (SensorReading reading : sensors) {
-      LocalDate day = reading.getIntervalStart().atZone(AnalyticsPeriod.MOSCOW).toLocalDate();
+      LocalDate day = moscowStartDay(reading);
       if (period.containsVisitDate(day)) {
         covered.add(day);
       }
     }
+    String coverageQuality =
+        covered.isEmpty() ? "NONE" : (covered.size() >= daysInPeriod ? "FULL" : "PARTIAL");
 
     List<String> demoAssumptions = new ArrayList<>();
     if (properties.getAnalytics().isDemoGoals()) {
@@ -589,17 +712,35 @@ public class AnalyticsMetricsService {
     demoAssumptions.add("Demo geofence center/radius until approved site survey.");
     if (!demoSimulated.isEmpty()) {
       demoAssumptions.add(
-          "DEMO_SIMULATED visits ("
+          "Stage 11.1 DEMO_SIMULATED visits ("
               + demoSimulated.size()
-              + ") are jury simulations — excluded from real operational KPIs / presence confidence.");
+              + ") are jury simulations — labeled separately; excluded from real operational KPIs.");
     }
 
     List<String> caveats = new ArrayList<>();
     caveats.add("Raw counter entrances ≠ unique people.");
     caveats.add("Do not sum counters + tickets + digital visits.");
     caveats.add("Public /api/canvas stays separate; no visitor-level data publicly.");
+    caveats.add(ATTRIBUTION_RULE);
     if (counter.intervalOverlapDetected()) {
       caveats.add("Sensor interval overlap detected within a source.");
+    }
+    if (counter.multiSourceUnmerged()) {
+      caveats.add(
+          "Multiple counter sources without linkage — sums are labeled, not a merged unique-entrance estimate.");
+    }
+    if (intervalsAttributedOutsidePeriod > 0) {
+      caveats.add(
+          intervalsAttributedOutsidePeriod
+              + " overlapping interval(s) attributed to start day outside this period (excluded).");
+    }
+    if ("PARTIAL".equals(coverageQuality)) {
+      caveats.add(
+          "Partial sensor coverage ("
+              + covered.size()
+              + "/"
+              + daysInPeriod
+              + ") — digital reach vs physical marked PRELIMINARY; missing days ≠ zero visitors.");
     }
     long weak =
         realVisits.stream()
@@ -620,6 +761,9 @@ public class AnalyticsMetricsService {
     if (tickets.isEmpty()) {
       caveats.add("No ticket rows in period.");
     }
+    if (realVisits.size() > 0 && realVisits.size() < 5) {
+      caveats.add("Small digital sample (n=" + realVisits.size() + ") — limit causal claims.");
+    }
 
     return new DataQuality(
         List.copyOf(sources),
@@ -630,7 +774,9 @@ public class AnalyticsMetricsService {
         goals.knownGoals(),
         goals.unknownGoals(),
         demoAssumptions,
-        caveats);
+        caveats,
+        coverageQuality,
+        ATTRIBUTION_RULE);
   }
 
   private List<InsightTemplate> buildInsights(
@@ -638,57 +784,167 @@ public class AnalyticsMetricsService {
       CounterMetrics counter,
       GoalMetrics goals,
       DigitalCoverage coverage,
-      UniquePhysicalVisitors uniquePhysical) {
+      UniquePhysicalVisitors uniquePhysical,
+      DataQuality quality) {
     List<InsightTemplate> list = new ArrayList<>();
+    boolean smallSample = digital.observedVisits() > 0 && digital.observedVisits() < 5;
+
     list.add(
         new InsightTemplate(
             "observed-vs-counter",
-            "Наблюдаемые визиты и счётчик",
+            "Посещаемость и цифровой охват",
             String.format(
                 Locale.ROOT,
-                "За период зафиксировано %d наблюдаемых цифровых визитов (%d уникальных профилей). Сырые входы счётчика: %s.",
+                "За период зафиксировано %d наблюдаемых цифровых визитов и %d уникальных профилей; сырые входы счётчика — %s.",
                 digital.observedVisits(),
                 digital.uniqueObservedProfiles(),
                 counter.rawEntrances() == null ? "нет данных" : counter.rawEntrances().toString()),
-            "Цифровые визиты ≠ физический поток; не суммировать со счётчиком и билетами."));
-    String unknownShare =
-        digital.observedVisits() == 0
-            ? "нет визитов"
+            String.format(
+                Locale.ROOT,
+                "observedVisits=%d; uniqueObservedProfiles=%d; rawEntrances=%s; demoSimulatedVisits=%d (исключены из operational KPI).",
+                digital.observedVisits(),
+                digital.uniqueObservedProfiles(),
+                counter.rawEntrances() == null ? "null" : counter.rawEntrances().toString(),
+                digital.demoSimulatedVisits()),
+            "Цифровые визиты ≠ физический поток; не суммировать со счётчиком и билетами. "
+                + (smallSample ? "Малая выборка — без заявлений о росте без сопоставимого прошлого периода. " : "")
+                + ATTRIBUTION_RULE,
+            "Сверить покрытие счётчиком и при необходимости импортировать недостающие интервалы; не смешивать DEMO_SIMULATED с operational KPI.",
+            digital.observedVisits() == 0
+                ? null
+                : "Проверить, растёт ли доля TICKET_VALIDATED среди наблюдаемых визитов при том же периоде покрытия счётчиком."));
+
+    long leisure = goals.distributionAmongObservedVisits().getOrDefault("LEISURE", 0L);
+    String leisureBasis =
+        goals.shareDenominatorObservedVisits() == 0
+            ? "denominator=0 (нет наблюдаемых визитов)"
             : String.format(
                 Locale.ROOT,
-                "%.0f%% UNKNOWN",
-                100.0 * goals.unknownGoals() / digital.observedVisits());
+                "LEISURE=%d / observedVisits=%d → leisureShare=%.1f%% (цифровая выборка)",
+                leisure,
+                goals.shareDenominatorObservedVisits(),
+                goals.leisureShareAmongObserved() == null
+                    ? 0.0
+                    : 100.0 * goals.leisureShareAmongObserved());
+    list.add(
+        new InsightTemplate(
+            "leisure-share",
+            "Доля досуговых визитов (цифровая выборка)",
+            goals.shareDenominatorObservedVisits() == 0
+                ? "Нет наблюдаемых визитов — доля LEISURE недоступна."
+                : String.format(
+                    Locale.ROOT,
+                    "Среди наблюдаемых цифровых визитов LEISURE=%d (%.1f%%).",
+                    leisure,
+                    100.0 * goals.leisureShareAmongObserved()),
+            leisureBasis,
+            "Это доля в цифровой выборке observedVisits, не доля всей физической аудитории. "
+                + (goals.demoVocabulary() ? "Словарь целей — временный DEMO. " : "")
+                + (smallSample ? "Малая выборка ограничивает выводы." : ""),
+            "Отслеживать leisureShareAmongObserved отдельно от физ. потока; не экстраполировать на всех посетителей без модели.",
+            goals.shareDenominatorObservedVisits() < 5
+                ? null
+                : "Сравнить leisureShare с прошлым сопоставимым периодом при том же покрытии счётчиком — без заявки о росте, если прошлого периода нет."));
+
+    String unknownBasis =
+        goals.shareDenominatorObservedVisits() == 0
+            ? "denominator=0"
+            : String.format(
+                Locale.ROOT,
+                "UNKNOWN=%d / observedVisits=%d → unknownShare=%.1f%%",
+                goals.unknownGoals(),
+                goals.shareDenominatorObservedVisits(),
+                goals.unknownShareAmongObserved() == null
+                    ? 0.0
+                    : 100.0 * goals.unknownShareAmongObserved());
     list.add(
         new InsightTemplate(
             "goals-unknown",
-            "Цели визита",
-            "Среди наблюдаемых визитов: known="
-                + goals.knownGoals()
-                + ", UNKNOWN="
-                + goals.unknownGoals()
-                + " ("
-                + unknownShare
-                + ").",
+            "Цели визита и UNKNOWN",
+            String.format(
+                Locale.ROOT,
+                "Known=%d, UNKNOWN=%d среди observedVisits=%d.",
+                goals.knownGoals(),
+                goals.unknownGoals(),
+                goals.shareDenominatorObservedVisits()),
+            unknownBasis,
             goals.demoVocabulary()
                 ? "Словарь целей — временный DEMO; пустая цель остаётся UNKNOWN."
-                : "Пустая цель остаётся UNKNOWN; не смешивать с онлайн-намерениями."));
-    String coverageText =
+                : "Пустая цель остаётся UNKNOWN; не смешивать с онлайн-намерениями.",
+            "Мягко предложить подтверждение цели при чек-ине; не приписывать JTBD без данных.",
+            goals.unknownGoals() > 0
+                ? "Снизится ли доля UNKNOWN после явного confirmPurpose на чек-ине?"
+                : null));
+
+    String coverageBasis =
         coverage.ratio() == null
-            ? "покрытие недоступно (нет знаменателя)"
-            : String.format(Locale.ROOT, "отношение ≈ %.2f%s", coverage.ratio(), coverage.anomalyOver100() ? " (>100%, аномалия)" : "");
+            ? "ratio=null; periodCoverageQuality="
+                + coverage.periodCoverageQuality()
+                + "; comparableObservedVisits="
+                + coverage.comparableObservedVisits()
+                + "; comparableEstimatedFlow="
+                + coverage.comparableEstimatedFlow()
+            : String.format(
+                Locale.ROOT,
+                "ratio=%.3f; status=%s; periodCoverageQuality=%s; numerator=%s; denominator≈%s",
+                coverage.ratio(),
+                coverage.status(),
+                coverage.periodCoverageQuality(),
+                String.valueOf(coverage.comparableObservedVisits()),
+                coverage.comparableEstimatedFlow() == null
+                    ? "null"
+                    : String.format(Locale.ROOT, "%.1f", coverage.comparableEstimatedFlow()));
     list.add(
         new InsightTemplate(
             "coverage-physical",
-            "Покрытие и уникальные посетители",
-            "Цифровое покрытие: "
-                + coverageText
+            "Цифровой охват и уникальные физические",
+            "Цифровой охват: "
+                + (coverage.ratio() == null
+                    ? "недоступен"
+                    : String.format(Locale.ROOT, "%.1f%% (%s)", 100.0 * coverage.ratio(), coverage.status()))
                 + ". Уникальные физические: "
                 + uniquePhysical.status()
                 + (uniquePhysical.estimate() == null
                     ? ""
                     : String.format(Locale.ROOT, " (оценка ≈ %.1f)", uniquePhysical.estimate()))
-                + ".",
-            "Без обоснованной частоты визитов уникальные физические недоступны; cookies не подставляются."));
+                + ". Качество покрытия периода: "
+                + quality.periodCoverageQuality()
+                + " ("
+                + quality.daysWithCounterCoverage()
+                + "/"
+                + quality.daysInPeriod()
+                + ").",
+            coverageBasis
+                + "; uniquePhysical.status="
+                + uniquePhysical.status()
+                + "; estimate="
+                + uniquePhysical.estimate(),
+            "Без обоснованной частоты визитов уникальные физические недоступны; cookies не подставляются. "
+                + "Частичное покрытие счётчиком → PRELIMINARY. "
+                + (counter.multiSourceUnmerged()
+                    ? "Несколько источников без связки — нет фейковой merged-оценки. "
+                    : ""),
+            "Дождаться полного покрытия дней периода или явно помечать предварительные цифры; не сравнивать полный цифровой период с частичным счётчиком без оговорки.",
+            coverage.ratio() == null
+                ? null
+                : "Улучшится ли coverage на днях с FULL counter attribution после импорта пропусков?"));
+
+    if (digital.demoSimulatedVisits() > 0) {
+      list.add(
+          new InsightTemplate(
+              "demo-simulated",
+              "DEMO_SIMULATED (Stage 11.1)",
+              "Зафиксировано "
+                  + digital.demoSimulatedVisits()
+                  + " демо-симуляций визита — отдельный контур DEMO, не физ. присутствие.",
+              "demoSimulatedVisits="
+                  + digital.demoSimulatedVisits()
+                  + "; excluded from observedVisits operational KPI="
+                  + digital.observedVisits(),
+              "DEMO_SIMULATED не повышает confidence реального присутствия и не смешивается с operational KPI.",
+              "Показывать демо-аналитику отдельно; произносить DEMO вслух на защите.",
+              null));
+    }
     return list;
   }
 }

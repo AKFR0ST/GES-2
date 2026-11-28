@@ -41,6 +41,8 @@ class AiInsightsServiceTest {
     assertThat(response.source()).isEqualTo("TEMPLATE");
     assertThat(response.gigachatConfigured()).isFalse();
     assertThat(response.observations()).isNotEmpty();
+    assertThat(response.observations().get(0).numericBasis()).contains("observedVisits");
+    assertThat(response.observations().get(0).proposedAction()).isNotBlank();
     assertThat(response.error()).isNull();
   }
 
@@ -65,6 +67,7 @@ class AiInsightsServiceTest {
     Map<String, Object> payload = service.safeAggregatePayload(sampleMetrics());
     assertThat(AiInsightsService.payloadLooksSafe(payload)).isTrue();
     assertThat(payload.toString().toLowerCase()).doesNotContain("visitor@");
+    assertThat(payload).containsKey("precomputedInsights");
   }
 
   private static AnalyticsMetricsResponse sampleMetrics() {
@@ -72,11 +75,11 @@ class AiInsightsServiceTest {
         "2026-11-01",
         "2026-11-27",
         "Europe/Moscow",
-        new CounterMetrics(10L, null, null, null, null, false, false, "raw only", false),
+        new CounterMetrics(10L, null, null, null, null, false, false, "raw only", false, 1, false, 0),
         new DigitalVisitMetrics(3, 2, 0.0, Map.of("SELF_REPORTED", 3L), 0L, "note"),
         new UniquePhysicalVisitors(null, null, "UNAVAILABLE", "no frequency"),
-        new DigitalCoverage(null, "UNAVAILABLE", false, "no denom"),
-        new GoalMetrics(Map.of("UNKNOWN", 3L), 0, 3, null, true, "demo"),
+        new DigitalCoverage(null, "UNAVAILABLE", false, "no denom", "NONE", null, null),
+        new GoalMetrics(Map.of("UNKNOWN", 3L), 0, 3, null, true, "demo", null, 1.0, 3),
         List.of(),
         new InterestMetrics(1, 0, 0, "interest"),
         new DwellMetrics(null, 0, "UNAVAILABLE", "small sample"),
@@ -91,10 +94,26 @@ class AiInsightsServiceTest {
             0,
             3,
             List.of("demo goals"),
-            List.of("Do not sum metrics")),
+            List.of("Do not sum metrics"),
+            "NONE",
+            AnalyticsMetricsService.ATTRIBUTION_RULE),
         List.of(
-            new InsightTemplate("t1", "Title", "Body with 3 visits", "limit"),
-            new InsightTemplate("t2", "Goals", "UNKNOWN high", "limit")),
+            new InsightTemplate(
+                "t1",
+                "Title",
+                "Body with 3 visits",
+                "observedVisits=3",
+                "limit",
+                "Check coverage",
+                "Does coverage rise?"),
+            new InsightTemplate(
+                "t2",
+                "Goals",
+                "UNKNOWN high",
+                "UNKNOWN=3 / observedVisits=3",
+                "limit",
+                "Ask purpose",
+                null)),
         List.of());
   }
 }

@@ -294,7 +294,11 @@ export type AiInsightsResponse = {
   timezone: string
   observations: Array<{
     title: string
-    body: string
+    observation: string
+    numericBasis: string
+    dataLimitation: string
+    proposedAction: string
+    hypothesisCheck: string | null
     marketingHypothesis: boolean
   }>
   limits: string[]
