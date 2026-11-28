@@ -20,12 +20,14 @@ Hackathon **prototype** for defense (Stage 11.1 demo check-in). Visitor actions 
 
 | Path | Role |
 |------|------|
-| `/app` | Mobile visitor — catalog, portrait, check-in, favorites |
+| `/app` | Mobile visitor — check-in, official floor plan, collective portrait CTA, catalog, portrait, favorites |
 | `/canvas` | Public collective artwork — view/manage (date, meta, poster) |
 | `/canvas/live` | Exhibition installation: nearly fullscreen art + QR to `/app` |
 | `/dashboard` | **Protected** Stage 11.5 marketer hub — four blocks (attendance, insights, audience, sources/CRM); Basic auth before any data |
 
 Also: `/app/events`, `/app/events/:id`, `/app/artworks/:id`, `/app/portrait`, `/app/favorites`.
+
+**Floor plan (Stage 13.1):** `/app` embeds the official GES-2 plan at [ges-2.org/floor-plan](https://ges-2.org/floor-plan) (iframe when framing is allowed) with deep-link fallback. Official SVGs are not copied into this repo. GPS is not mapped to rooms. See `docs/stage-13-1-floor-plan.md`.
 
 ## Quick start (from scratch)
 

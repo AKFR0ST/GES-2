@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { FloorPlan } from '../../components/FloorPlan'
+import { HomeCollectivePortrait } from '../../components/HomeCollectivePortrait'
 import {
   PURPOSE_LABELS,
   VISIT_PURPOSES,
@@ -437,6 +439,10 @@ export function VisitorHomePage() {
           </button>
         </section>
       ) : null}
+
+      <FloorPlan />
+
+      <HomeCollectivePortrait />
 
       <section className="section" aria-labelledby="purpose-heading">
         <h2 id="purpose-heading">Цель визита</h2>
