@@ -1,0 +1,23 @@
+{
+  "stage": "13.3",
+  "checkedAt": "2026-11-29T03:15:00+03:00",
+  "timezone": "Europe/Moscow",
+  "backendTests": { "passed": 78, "failed": 0 },
+  "frontendUnit": { "passed": 44, "failed": 0 },
+  "frontendBuild": "ok",
+  "defenseJourney": {
+    "desktop-chromium": "pass",
+    "mobile-390": "pass",
+    "webkit-iphone": "pass"
+  },
+  "defenseEdgeCases": "pass",
+  "liveSmoke": {
+    "health": 200,
+    "demoCheckInEnabled": true,
+    "app": 200,
+    "canvasLive": 200
+  },
+  "defenseScenario": "PASS",
+  "productDefectsFixed": [],
+  "harnessFixes": ["QA-13.3-01", "QA-13.3-02", "QA-13.3-03", "QA-13.3-04", "QA-13.3-05"]
+}

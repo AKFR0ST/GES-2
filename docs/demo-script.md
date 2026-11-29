@@ -2,62 +2,78 @@
 
 Prototype «Живой портрет ГЭС-2». Data may be **ARTIFICIAL / DEMO** — say so out loud. Do not claim production-ready, legal certification, or live venue feeds.
 
-Stage 13.2 focus: map home, 3-tab nav, temporary portrait, voluntary profile save (browser-bound).
+Exact dual-context sequence verified in Stage 13.3 (`e2e/defense-journey.spec.ts`).
 
 ## Prep (before the jury)
 
 1. `cp .env.example .env` → set a non-default `GES2_ADMIN_PASSWORD`.
 2. `SPRING_PROFILES_ACTIVE=demo` and `GES2_DEMO_CHECKIN_ENABLED=true`, then `docker compose up --build` (or local backend + `npm run dev`).
 3. Confirm: `/app` (header shows «Демонстрационный режим»), `/canvas/live`, `/dashboard` (Basic auth).
-4. Marketer password ready; second browser/window for canvas; phone on same Wi‑Fi/HTTPS.
+4. Marketer password ready; **second browser/window for canvas**; phone on same Wi‑Fi/HTTPS.
 5. Optional: copy `demo-data/samples/sensors-demo.csv` → `demo-data/inbox/` for a live import bump.
 
-## 3-minute happy path
+## Exact defense sequence (dual context)
 
-| Time | Action | What to show |
+**Context A (projector):** open `/canvas/live` and leave it polling.
+
+**Context B (phone / narrow laptop):**
+
+| Step | Action | What to show |
 |------|--------|----------------|
-| 0:00 | `/app` guest | Floor plan + афиша links; nav **Карта / Афиша / Профиль**; no fake login |
-| 0:20 | Collective block → «Создать личный портрет» | Opens `/app/profile`; empty white canvas |
-| 0:35 | «Включить персонализацию» | TEMPORARY cookie profile; UUID preserved later |
-| 0:50 | Афиша → heart favorite | Soft prompt «Сохраните профиль»; portrait gains marks |
-| 1:05 | «Сохранить профиль» modal | Familiarity + email `…@example.invalid` + ПДн consent |
-| 1:20 | Linked profile | Favorites / visits / stats sections appear |
-| 1:35 | Карта → «Отметить посещение» | Demo path: **no GPS**; status «Посещение отмечено» |
-| 1:50 | `/canvas/live` on projector | Collective frame; not in visitor nav |
-| 2:10 | `/dashboard` | Familiarity + TEMPORARY→LINKED funnel (cookie cohorts) |
-| 2:30 | Profile settings | Revoke personalization / delete contact |
-| 2:50 | Close | Limits: browser-bound; no cross-device; not production |
+| 1 | Open `/app` as a new visitor | Guest home; no fake login; nav **Карта / Афиша / Профиль** |
+| 2 | Map | Official floor plan iframe **or** deep-link fallback |
+| 3 | **Афиша** | Catalog without registration |
+| 4 | **Профиль** | «Мой профиль» |
+| 5 | Empty canvas | White portrait + hint until first action |
+| 6 | «Включить персонализацию» | TEMPORARY cookie profile |
+| 7 | Open an event | Event detail |
+| 8 | Heart «В избранное» | Soft prompt optional; action saved |
+| 9 | Profile portrait | Geometry changes (not empty) |
+| 10 | «Сохранить профиль» | Link modal |
+| 11 | Familiarity + email `…@example.invalid` | Synthetic contact only |
+| 12 | ПДн consent checkbox | Required; not marketing |
+| 13 | Submit | Modal closes → LINKED |
+| 14 | Same UUID / seed / portrait | History not wiped |
+| 15 | Profile → Избранное | Favorited event listed |
+| 16 | Карта → «Отметить посещение» | Demo path: **no GPS** |
+| 17 | Portrait after visit | Visits section / marks update |
+| 18 | Glance at Context A | Collective canvas reacts via aggregates |
+| 19 | `/dashboard` (Basic) | Familiarity + TEMPORARY→LINKED funnel; demo KPIs honest |
+| 20 | Profile → «Сохранить» PNG | Personal poster download / share |
+
+Close: browser-bound prototype; no cross-device; DEMO ≠ physical presence.
 
 ## Jury outside GES-2 (demo check-in)
 
 Requires `SPRING_PROFILES_ACTIVE=demo` **and** `GES2_DEMO_CHECKIN_ENABLED=true`. Capability: `GET /api/capabilities` → `demoCheckInEnabled`.
 
-1. Phone on `/app` → enable personalization (profile or home CTA).
-2. Optional purpose → **«Отметить посещение»** (single button; GPS not requested).
-3. Confirm purpose if prompted → compact «Посещение отмечено».
-4. Portrait develops; `/canvas/live` updates via aggregates.
-5. Dashboard: `demoSimulatedVisits` rises; real operational KPIs do **not**.
-
-Do **not** present this as physical presence. When the flag is off, the same button uses real geolocation / voluntary alternate.
+1. Enable personalization.
+2. «Отметить посещение» (single button; GPS not requested when demo gate is on).
+3. Confirm purpose if prompted → «Посещение отмечено».
+4. Portrait / canvas / `demoSimulatedVisits` move; real operational KPIs do **not**.
 
 ## Fallback without jury phones
 
-- One laptop: `/app` narrow (~390px) + `/canvas/live` fullscreen + `/dashboard`.
-- Skip geo: voluntary «Отметить посещение» when capability off.
-- Skip live import: show seeded scenario KPIs.
-- No LLM key: AI button returns **TEMPLATE** insights — say so.
+- One laptop: `/app` ~390px + `/canvas/live` + `/dashboard`.
+- Skip geo: demo or voluntary check-in.
+- No LLM key: AI insights stay **TEMPLATE**.
 
 ## Which KPIs change (honest)
 
 | Action | Changes | Does **not** change |
 |--------|---------|---------------------|
-| Favorite / view | Canvas interactions; popular events; personal SVG | Counter entrances; unique physical visitors |
-| Check-in + confirmed purpose | Observed digital visits; evidence; visit goal | Raw counter; tickets alone |
+| Favorite / view | Canvas interactions; personal SVG | Counter entrances; unique physical visitors |
+| Check-in + purpose | Observed digital visits; evidence | Raw counter alone |
 | Demo check-in (`DEMO_SIMULATED`) | Portrait visits; `demoSimulatedVisits` | Real observedVisits / coverage |
-| Link profile | LINKED count; familiarity; CRM only if MARKETING later | Public canvas identifiers |
+| Link profile | LINKED count; familiarity | Public canvas identifiers |
 | Sensor CSV import | Raw entrances; corrected estimate | Observed visits count |
 
-## Edge lines
+## Edge lines (Stage 13.3)
 
-- Soft prompt is optional — map and афиша stay usable without LINKED.
-- Deleting contact unlinks but keeps the same UUID/seed.
+- Decline save («Позже»), invalid email, missing ПДн consent → stay TEMPORARY / modal stays.
+- Geolocation denial OK on demo path.
+- Repeat same-day visit stable; reload keeps cookie UUID.
+- Email alone does **not** steal another browser’s history.
+- Map embed failure → deep-link fallback.
+- Revoke personalization / delete contact available in profile settings.
+- No false «purchase confirmed» / «signed-in account» copy.

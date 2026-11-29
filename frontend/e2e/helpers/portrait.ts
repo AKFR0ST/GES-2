@@ -176,6 +176,10 @@ export async function activatePortraitIfNeeded(page: Page): Promise<void> {
     throw new Error(`Personalization activate failed: HTTP ${res.status()}`)
   }
   await page.getByTestId('enable-personalization').waitFor({ state: 'hidden', timeout: 45_000 }).catch(() => undefined)
-  // Confirm via mark-visit available / personalization CTA gone
-  await page.getByTestId('mark-visit-cta').waitFor({ state: 'visible', timeout: 45_000 })
+  // Confirm activation: home exposes mark-visit; profile exposes save-profile / revoke.
+  await Promise.race([
+    page.getByTestId('mark-visit-cta').waitFor({ state: 'visible', timeout: 45_000 }),
+    page.getByTestId('save-profile-cta').waitFor({ state: 'visible', timeout: 45_000 }),
+    page.getByTestId('revoke-personalization').waitFor({ state: 'visible', timeout: 45_000 }),
+  ])
 }
